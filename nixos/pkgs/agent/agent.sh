@@ -1,18 +1,29 @@
+# shellcheck shell=bash
+
 usage() {
-  printf 'Usage: agent inspect [%s]\n' "$(IFS='|'; echo "${harnesses[*]}")"
+  printf 'Usage: agent shell | stop\n'
+  # The Nix package defines the platform-specific harness list.
+  # shellcheck disable=SC2154
+  printf '       agent inspect [%s]\n' "$(IFS='|'; echo "${harnesses[*]}")"
 }
-case "${1:-}" in
+action=${1:-}
+case "$action" in
   --help|-h) usage; exit 0 ;;
-  inspect) shift ;;
+  inspect|shell|stop) shift ;;
   *) usage >&2; exit 2 ;;
 esac
-if (( $# > 1 )); then usage >&2; exit 2; fi
-selected=${1-${harnesses[0]}}
-valid=false
-for harness in "${harnesses[@]}"; do
-  if [[ "$selected" == "$harness" ]]; then valid=true; break; fi
-done
-if [[ "$valid" == false ]]; then usage >&2; exit 2; fi
+if [[ "$action" == inspect ]]; then
+  if (( $# > 1 )); then usage >&2; exit 2; fi
+  selected=${1-${harnesses[0]}}
+  valid=false
+  for harness in "${harnesses[@]}"; do
+    if [[ "$selected" == "$harness" ]]; then valid=true; break; fi
+  done
+  if [[ "$valid" == false ]]; then usage >&2; exit 2; fi
+elif (( $# )); then
+  usage >&2
+  exit 2
+fi
 
 worktree=$(git rev-parse --show-toplevel)
 worktree=$(realpath -- "$worktree")
@@ -24,6 +35,18 @@ if [[ "$project" == "$common" || ( "$worktree" != "$project" && "$worktree" != "
   exit 1
 fi
 digest=$(printf '%s' "$common" | sha256sum)
-jq -n --arg vm "agent-${digest:0:24}" --arg project "$project" \
-  --arg worktree "$worktree" --arg cwd "$(pwd -P)" --arg harness "$selected" \
+vm=agent-${digest:0:24}
+cwd=$(pwd -P)
+if [[ "$action" != inspect ]]; then
+  if [[ "$project" == *:* || "$project" == /nix || "$project" == /nix/* ]]; then
+    echo 'Project path must be outside /nix and cannot contain a colon.' >&2
+    exit 1
+  fi
+  # The Nix package defines both store paths.
+  # shellcheck disable=SC2154
+  exec python3 "$sandbox_helper" "$action" "$vm" "$project" "$worktree" "$cwd" "$sandbox_config"
+fi
+
+jq -n --arg vm "$vm" --arg project "$project" \
+  --arg worktree "$worktree" --arg cwd "$cwd" --arg harness "$selected" \
   '{vm: $vm, project: $project, worktree: $worktree, cwd: $cwd, harness: $harness}'
