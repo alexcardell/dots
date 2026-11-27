@@ -173,9 +173,18 @@
         "GTQ4XXD4Q9" = darwinConfiguration;
       };
 
-      packages = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (system: {
-        pangolin-client = nixpkgs.legacyPackages.${system}.callPackage ./nixos/pkgs/pangolin-client { };
-      });
+      packages = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
+        {
+          agent = pkgs.callPackage ./nixos/pkgs/agent { };
+        }
+        // nixpkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
+          pangolin-client = pkgs.callPackage ./nixos/pkgs/pangolin-client { };
+        }
+      );
 
       # Export reusable modules for other flakes (e.g., private homelab repo)
       nixosModules = {
