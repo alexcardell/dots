@@ -42,9 +42,10 @@ if [[ "$action" != inspect ]]; then
     echo 'Project path must be outside /nix and cannot contain a colon.' >&2
     exit 1
   fi
-  # The Nix package defines both store paths.
+  # The Nix package supplies the helper, configuration and guest tools.
   # shellcheck disable=SC2154
-  exec python3 "$sandbox_helper" "$action" "$vm" "$project" "$worktree" "$cwd" "$sandbox_config"
+  exec python3 "$sandbox_helper" "$action" "$vm" "$project" "$worktree" "$cwd" \
+    "$sandbox_config" "$guest_bash" "$guest_nix" "$guest_socat" "$guest_rc"
 fi
 
 jq -n --arg vm "$vm" --arg project "$project" \
