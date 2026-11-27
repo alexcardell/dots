@@ -206,6 +206,19 @@
         "type": "github"
       }
     },
+    "nixpkgs-darwin-builder": {
+      "locked": {
+        "lastModified": 1795548719,
+        "narHash": "sha256-hiJcmxuN8iH2GjYU2MFwJu5aZrwM05C49zil9UWxbOA=",
+        "rev": "b79fb186802610f5363769394ba4a4b921ea15c9",
+        "type": "tarball",
+        "url": "https://releases.nixos.org/nixpkgs/26.05-darwin/nixpkgs-darwin-26.05pre1019514.b79fb1868026/nixexprs.tar.zst"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://channels.nixos.org/nixpkgs-26.05-darwin/nixexprs.tar.zst"
+      }
+    },
     "nixpkgs-lib": {
       "locked": {
         "lastModified": 1793504054,
@@ -273,6 +286,7 @@
         "nix-cachyos-kernel": "nix-cachyos-kernel",
         "nix-flatpak": "nix-flatpak",
         "nixpkgs": "nixpkgs_3",
+        "nixpkgs-darwin-builder": "nixpkgs-darwin-builder",
         "nixpkgs-unstable": "nixpkgs-unstable"
       }
     },

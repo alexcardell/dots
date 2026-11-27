@@ -5,6 +5,7 @@
     nixpkgs.url = "nixpkgs/nixos-26.05";
 
     nixpkgs-unstable.url = "nixpkgs/nixos-unstable";
+    nixpkgs-darwin-builder.url = "https://channels.nixos.org/nixpkgs-26.05-darwin/nixexprs.tar.zst";
 
     llm-agents.url = "github:numtide/llm-agents.nix";
 
@@ -31,6 +32,7 @@
       self,
       nixpkgs,
       nixpkgs-unstable,
+      nixpkgs-darwin-builder,
       llm-agents,
       home-manager,
       darwin,
@@ -44,6 +46,11 @@
         { pkgs, ... }:
         {
           nix.package = pkgs.nixVersions.stable;
+          nix.linux-builder = {
+            enable = true;
+            # The Darwin channel publishes the Linux builder's bootstrap closure.
+            package = nixpkgs-darwin-builder.legacyPackages.${pkgs.stdenv.hostPlatform.system}.darwin.linux-builder;
+          };
           nixpkgs.config.allowUnfree = true;
           # nix.extraOptions = ''
           #   experimental-features = nix-command flakes
