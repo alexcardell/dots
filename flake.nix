@@ -72,12 +72,17 @@
 
       overlay-lspmux = import ./nixos/overlays/lspmux.nix;
 
+      guestPkgsFor = system:
+        nixpkgs.legacyPackages.${if system == "aarch64-darwin" then "aarch64-linux" else system};
+
       sharedOverlays = system: [
         (overlay-unstable system)
         (final: prev: {
           llm-agents = llm-agents.packages.${system};
           microsandbox = final.callPackage ./nixos/pkgs/microsandbox { };
-          agent = final.callPackage ./nixos/pkgs/agent { };
+          agent = final.callPackage ./nixos/pkgs/agent {
+            guestPkgs = guestPkgsFor system;
+          };
           pangolin-client = final.callPackage ./nixos/pkgs/pangolin-client { };
         })
         overlay-lspmux
@@ -182,6 +187,7 @@
         {
           agent = pkgs.callPackage ./nixos/pkgs/agent {
             microsandbox = pkgs.callPackage ./nixos/pkgs/microsandbox { };
+            guestPkgs = guestPkgsFor system;
           };
         }
         // nixpkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
