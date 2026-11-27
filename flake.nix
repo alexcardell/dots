@@ -77,6 +77,7 @@
         (final: prev: {
           llm-agents = llm-agents.packages.${system};
           microsandbox = final.callPackage ./nixos/pkgs/microsandbox { };
+          agent = final.callPackage ./nixos/pkgs/agent { };
           pangolin-client = final.callPackage ./nixos/pkgs/pangolin-client { };
         })
         overlay-lspmux
@@ -179,7 +180,9 @@
           pkgs = nixpkgs.legacyPackages.${system};
         in
         {
-          agent = pkgs.callPackage ./nixos/pkgs/agent { };
+          agent = pkgs.callPackage ./nixos/pkgs/agent {
+            microsandbox = pkgs.callPackage ./nixos/pkgs/microsandbox { };
+          };
         }
         // nixpkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
           pangolin-client = pkgs.callPackage ./nixos/pkgs/pangolin-client { };
