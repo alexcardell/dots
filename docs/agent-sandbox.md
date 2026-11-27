@@ -26,7 +26,7 @@ To accept this iteration, concurrently open two host panes with `agent shell` an
 
 Run `agent shell` and then `direnv allow` inside the guest to approve the checkout's `.envrc`. Bash loads `use flake` with native nix-direnv and checks for changes at the prompt. `direnv exec . <command>` loads the environment for a non-interactive command. A checkout with a flake and no `.envrc` keeps the launch-time activation path.
 
-The guest Nix client connects to the host daemon over vsock as an untrusted client. The host daemon realizes missing paths. On Darwin, Linux cache misses require a Linux builder.
+The guest Nix client connects to the host daemon over vsock as an untrusted client. The host daemon realizes missing paths. The system build installs a native host launcher. `agent shell` realizes a separate Linux guest tool package from the same flake revision and roots it in the host store. On Darwin, cache misses for either the guest tools or project dependencies require an `aarch64-linux` builder. Configure a remote builder or use `nix.linux-builder.enable` before the first guest launch.
 
 For external flakes, set `AGENT_EXTERNAL_FLAKES_DIR` in your host shell configuration or Home Manager session variables to a comma-separated list of dedicated directories under your home. The launcher skips directories that are absent on the device. For example, with `AGENT_EXTERNAL_FLAKES_DIR="$HOME/somepath/flakes,$HOME/other/flakes"`, this `.envrc` works in both host and guest shells.
 

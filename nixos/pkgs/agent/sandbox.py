@@ -91,6 +91,23 @@ def upload_shell_rc(name, script):
     ).strip()
 
 
+def prepare_guest_tools(flake, system, profile):
+    profile.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        output = subprocess.check_output(
+            [
+                "nix", "build", "--no-update-lock-file", "--no-link", "--print-out-paths",
+                "--profile", str(profile), f"path:{flake}#packages.{system}.agent-guest",
+            ],
+            text=True,
+        ).strip()
+    except subprocess.CalledProcessError:
+        if sys.platform == "darwin":
+            print(f"agent: guest tools require a {system} builder on this Mac", file=sys.stderr)
+        raise
+    return Path(output)
+
+
 def start_nix_bridge(name, nix, socat):
     probe = [
         "msb", "exec", "--no-stdin", name, "--", nix,
@@ -119,7 +136,7 @@ def start_nix_bridge(name, nix, socat):
 
 
 def main():
-    action, name, project, worktree, cwd, config, bash, nix, socat, guest_rc = sys.argv[1:]
+    action, name, project, worktree, cwd, config, guest_flake, guest_system = sys.argv[1:]
     state_home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state").resolve()
     locks = state_home / "agent" / "locks"
     locks.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -160,6 +177,9 @@ def main():
             sys.exit("agent: direnv state must be outside the project and cannot contain a colon")
         flake_mounts = external_flake_mounts(project, cache)
         cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+        guest = prepare_guest_tools(
+            guest_flake, guest_system, state_home / "agent" / "guest-tools" / name
+        )
 
         if name not in names:
             extra_mounts = []
@@ -182,14 +202,16 @@ def main():
             check_existing_flake_mounts(name, project, cache, flake_mounts)
             if name not in msb("list", "--quiet", "--running").splitlines():
                 subprocess.run(["msb", "start", name], check=True)
-        start_nix_bridge(name, nix, socat)
+        start_nix_bridge(name, guest / "nix", guest / "socat")
 
+    bash = guest / "bash"
+    guest_rc = guest / "bashrc"
     if dev_shell is not None:
         rc = (
-            f"source {shlex.quote(guest_rc)}\n"
+            f"source {shlex.quote(str(guest_rc))}\n"
             'rm -f -- "${BASH_SOURCE[0]}"\n'
             f"cd -- {shlex.quote(worktree)} || return\n"
-            f"export SHELL={shlex.quote(bash)}\n"
+            f"export SHELL={shlex.quote(str(bash))}\n"
             f"{dev_shell}\n"
             f"cd -- {shlex.quote(cwd)}\n"
         )
