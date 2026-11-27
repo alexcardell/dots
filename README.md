@@ -37,3 +37,7 @@ On MacOS, if using Zscaler:
 - verify with `sudo launchctl print 'system/org.nixos.nix-daemon'`
 - Rebuild
 - If `nix.settings.ssl-cert-file` isn't working, the plist changes will reset every rebuild
+
+## Agent sandboxes
+
+See the [implementation spec](docs/agent-sandbox.md) for the launcher and rollout criteria.
