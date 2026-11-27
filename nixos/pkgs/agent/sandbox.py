@@ -102,8 +102,7 @@ def prepare_guest_tools(flake, system, profile):
             text=True,
         ).strip()
     except subprocess.CalledProcessError:
-        if sys.platform == "darwin":
-            print(f"agent: guest tools require a {system} builder on this Mac", file=sys.stderr)
+        print(f"agent: failed to realize guest tools for {system}", file=sys.stderr)
         raise
     return Path(output)
 
