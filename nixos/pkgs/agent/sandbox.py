@@ -8,6 +8,7 @@ import platform
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 
@@ -221,6 +222,30 @@ def upload_shell_rc(name, script):
     ).strip()
 
 
+def prepare_guest_image(flake, system, locks):
+    installable = f"path:{flake}#packages.{system}.agent-image"
+    with (locks / "images").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        archive = Path(subprocess.check_output(
+            ["nix", "eval", "--no-update-lock-file", "--raw", f"{installable}.outPath"],
+            text=True,
+        ))
+        image = f"localhost/agent-image:{archive.name.split('-', 1)[0]}"
+        if image not in msb("image", "list", "--quiet").splitlines():
+            # Keep the archive rooted until Microsandbox finishes importing it.
+            with tempfile.TemporaryDirectory(prefix="agent-image-") as directory:
+                archive_link = Path(directory) / "image.tar"
+                subprocess.run(
+                    ["nix", "build", "--no-update-lock-file", "--out-link", archive_link, installable],
+                    check=True,
+                )
+                subprocess.run(
+                    ["msb", "image", "load", "--input", archive_link, "--tag", image],
+                    check=True,
+                )
+    return image
+
+
 def prepare_guest_tools(flake, system, profile):
     profile.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
@@ -306,18 +331,19 @@ def main():
         )
 
         if name not in names:
+            image = prepare_guest_image(guest_flake, guest_system, locks)
             extra_mounts = []
             for source, target in flake_mounts:
                 extra_mounts.extend(["--mount-dir", f"{source}:{target}:ro,nosuid"])
             subprocess.run(
                 [
-                    "msb", "create", "--file", config, "--name", name,
+                    "msb", "create", "--file", config, "--pull", "never", "--name", name,
                     "--mount-dir", f"{project}:{project}:rw,nosuid",
                     # Preserve real symlinks so the host daemon can follow GC roots.
                     "--mount-dir", f"{cache}:{cache}:rw,nosuid,stat-virt=off",
                     *extra_mounts,
                     "--vsock", f"{HOST_NIX_SOCKET}:5000",
-                    "--workdir", project,
+                    "--workdir", project, image,
                 ],
                 check=True,
             )

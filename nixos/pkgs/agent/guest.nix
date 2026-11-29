@@ -49,6 +49,19 @@ let
       pkgs.coreutils
       pkgs.direnv
       pkgs.git
+      pkgs.socat
+      pkgs.ripgrep
+      pkgs.fd
+      pkgs.jq
+      pkgs.yq-go
+      pkgs.curl
+      pkgs.openssh
+      pkgs.less
+      pkgs.diffutils
+      pkgs.patch
+      pkgs.gnutar
+      pkgs.unzip
+      pkgs.shellcheck
     ]}:/usr/bin:/bin
     export SHELL=${pkgs.bashInteractive}/bin/bash
     export NIX_REMOTE=unix:///tmp/agent-nix.sock
