@@ -1,4 +1,3 @@
-image: "docker.io/library/alpine:3.22"
 cpus: 2
 memory: "2G"
 network:
