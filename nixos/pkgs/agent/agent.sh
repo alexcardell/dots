@@ -2,6 +2,7 @@
 
 usage() {
   printf 'Usage: agent shell | stop\n'
+  printf '       agent mount [--rw] DIRECTORY\n'
   # The Nix package defines the platform-specific harness list.
   # shellcheck disable=SC2154
   printf '       agent inspect [%s]\n' "$(IFS='|'; echo "${harnesses[*]}")"
@@ -9,7 +10,7 @@ usage() {
 action=${1:-}
 case "$action" in
   --help|-h) usage; exit 0 ;;
-  inspect|shell|stop) shift ;;
+  inspect|shell|stop|mount) shift ;;
   *) usage >&2; exit 2 ;;
 esac
 if [[ "$action" == inspect ]]; then
@@ -20,7 +21,7 @@ if [[ "$action" == inspect ]]; then
     if [[ "$selected" == "$harness" ]]; then valid=true; break; fi
   done
   if [[ "$valid" == false ]]; then usage >&2; exit 2; fi
-elif (( $# )); then
+elif [[ "$action" != mount ]] && (( $# )); then
   usage >&2
   exit 2
 fi
@@ -45,7 +46,7 @@ if [[ "$action" != inspect ]]; then
   # The Nix package supplies the helper, configuration and pinned guest flake.
   # shellcheck disable=SC2154
   exec python3 "$sandbox_helper" "$action" "$vm" "$project" "$worktree" "$cwd" \
-    "$sandbox_config" "$guest_flake" "$guest_system"
+    "$sandbox_config" "$guest_flake" "$guest_system" "$@"
 fi
 
 jq -n --arg vm "$vm" --arg project "$project" \

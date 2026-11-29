@@ -22,6 +22,8 @@ The launcher passes [sandbox.yaml](../nixos/pkgs/agent/sandbox.yaml) to `msb cre
 
 The launcher uses `nosuid` on its host bind mounts so the Linux guest skips file capability checks. This keeps executables usable despite the v0.8.3 bind-mount regression. When attaching to a VM created with an older configuration, the launcher applies the flag inside the VM. [Microsandbox bind-mount regression](https://github.com/superradcompany/microsandbox/issues/2121)
 
+From any worktree, run `agent mount ../api` to mount a host directory at its absolute path in the project's shared VM. The mount is read-only by default. Use `agent mount --rw ../api` when the guest needs write access. The launcher shuts down the VM, takes a disk checkpoint, and boots the same VM name with the previous mounts and the new directory. Guest files survive. Running shells and agents disconnect, and `agent shell` reconnects to the new boot. The command prints the recovery checkpoint and leaves it available. [Microsandbox checkpoint restore](https://github.com/superradcompany/microsandbox/blob/v0.8.3/docs/cli/sandbox-commands.mdx#msb-create)
+
 To accept this iteration, concurrently open two host panes with `agent shell` and verify they reach one VM. Create a nested worktree inside it and enter it from the host. Execute a new host-realized Linux store path in two already-running project VMs on both platforms. Confirm guest store writes fail.
 
 ## 3. Realize and activate a worktree environment

@@ -1,3 +1,4 @@
+import argparse
 import fcntl
 import hashlib
 import json
@@ -8,6 +9,7 @@ import shlex
 import subprocess
 import sys
 import time
+import uuid
 
 
 HOST_NIX_SOCKET = "/nix/var/nix/daemon-socket/socket"
@@ -46,9 +48,9 @@ def external_flake_mounts(project, cache):
     return sorted(mounts)
 
 
-def inspect_mounts(name):
+def inspect_sandbox(name):
     info = json.loads(msb("inspect", "--format", "json", name))
-    return (info.get("active_config") or info["config"])["mounts"]
+    return info.get("active_config") or info["config"]
 
 
 def check_existing_flake_mounts(name, mounts, project, cache, expected):
@@ -86,6 +88,108 @@ def apply_nosuid_to_legacy_mounts(name, mounts, targets):
             ],
             check=True,
         )
+
+
+def bind_args(mount):
+    if mount["type"] != "Bind":
+        sys.exit(f"agent: cannot carry forward mount {mount['guest']} of type {mount['type']}")
+    source, target = mount["host"], mount["guest"]
+    if ":" in source or ":" in target:
+        sys.exit(f"agent: cannot carry forward a mount path containing a colon: {target}")
+    options = mount["options"]
+    flags = ["ro" if options["readonly"] else "rw", "nosuid"]
+    flags.extend(flag for flag in ("nodev", "noexec") if options.get(flag))
+    if mount.get("follow_root_symlinks"):
+        flags.append("follow-root-symlinks")
+    if mode := mount.get("stat_virtualization"):
+        flags.append(f"stat-virt={mode}")
+    if mount.get("host_permissions") == "mirror":
+        flags.append("host-perms=mirror")
+    if quota := mount.get("quota_mib"):
+        flags.append(f"quota={quota}M")
+    return ["-v", f"{source}:{target}:{','.join(flags)}"]
+
+
+def check_host_nix_trust():
+    host_store = subprocess.check_output(
+        [
+            "nix", "--extra-experimental-features", "nix-command", "store", "info",
+            "--store", f"unix://{HOST_NIX_SOCKET}", "--json",
+        ],
+        text=True,
+    )
+    if json.loads(host_store).get("trusted") is not False:
+        sys.exit("agent: use an unprivileged account for the host Nix daemon bridge")
+
+
+def mount_and_reboot(name, names, sandboxfile, arguments):
+    parser = argparse.ArgumentParser(prog="agent mount", description="Mount a directory and reboot the project VM.")
+    parser.add_argument("--rw", action="store_true", help="allow guest writes to the directory")
+    parser.add_argument("directory", type=Path)
+    options = parser.parse_args(arguments)
+    path = options.directory.expanduser().resolve(strict=True)
+    reserved = ("/.msb", "/bin", "/dev", "/etc", "/lib", "/nix", "/proc", "/root", "/run", "/sys", "/usr")
+    if (
+        not path.is_dir()
+        or path == path.parent
+        or path.parent == Path("/")
+        or path == Path.home().resolve()
+        or any(path.is_relative_to(parent) for parent in reserved)
+        or ":" in str(path)
+    ):
+        sys.exit(f"agent: choose a dedicated directory outside the guest system paths: {path}")
+    if name not in names:
+        sys.exit(f"agent: {name} does not exist. Start it with agent shell first.")
+
+    config = inspect_sandbox(name)
+    mounts = config["mounts"]
+    for mount in mounts:
+        target = Path(mount["guest"])
+        if target == path and mount.get("host") == str(path):
+            if options.rw and mount["options"]["readonly"]:
+                sys.exit(f"agent: {path} is already mounted read-only")
+            print(f"{name} already mounts {path}")
+            return
+        if path.is_relative_to(target) or target.is_relative_to(path):
+            sys.exit(f"agent: {path} overlaps the existing guest mount {target}")
+
+    # Supply each existing resource explicitly. A disk checkpoint captures guest files.
+    existing = [arg for mount in mounts for arg in bind_args(mount)]
+    routes = [
+        flag
+        for route in config["vsock"]["routes"]
+        for flag in ("--vsock", f"{route['host_socket']}:{route['port']}/{route['socket_type']}")
+    ]
+    access = "rw" if options.rw else "ro"
+    resources = config["resources"]
+    group = f"{name}-mount-{uuid.uuid4().hex[:12]}"
+    running = name in msb("list", "--quiet", "--running").splitlines()
+    check_host_nix_trust()
+    print(f"Rebooting {name} to mount {path} ({access}). Attached sessions will disconnect.", flush=True)
+    try:
+        if running:
+            subprocess.run(["msb", "stop", name], check=True)
+        subprocess.run(
+            ["msb", "snapshot", "create", "--sandbox", name, "--name", "before-mount", group],
+            check=True,
+        )
+        subprocess.run(
+            [
+                "msb", "create", "--file", sandboxfile,
+                "--from-snapshot", group, "--checkpoint", "before-mount",
+                "--replace", "--name", name, "--workdir", config["runtime"]["workdir"],
+                "--cpus", str(resources["cpus"]), "--max-cpus", str(resources["max_cpus"]),
+                "--memory", f"{resources['memory_mib']}M",
+                "--max-memory", f"{resources['max_memory_mib']}M",
+                *existing, *routes, "--mount-dir", f"{path}:{path}:{access},nosuid",
+            ],
+            check=True,
+        )
+    except subprocess.CalledProcessError:
+        if running and name in msb("list", "--quiet", "--stopped").splitlines():
+            subprocess.run(["msb", "start", name], check=False)
+        raise
+    print(f"Mounted {path}. Reconnect with agent shell. Recovery checkpoint: {group}:before-mount")
 
 
 def prepare_dev_shell(worktree, profiles):
@@ -161,7 +265,7 @@ def start_nix_bridge(name, nix, socat):
 
 
 def main():
-    action, name, project, worktree, cwd, config, guest_flake, guest_system = sys.argv[1:]
+    action, name, project, worktree, cwd, config, guest_flake, guest_system, *arguments = sys.argv[1:]
     state_home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state").resolve()
     locks = state_home / "agent" / "locks"
     locks.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -171,6 +275,9 @@ def main():
     with (locks / name).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         names = msb("list", "--quiet").splitlines()
+        if action == "mount":
+            mount_and_reboot(name, names, config, arguments)
+            return
         if action == "stop":
             if name in msb("list", "--quiet", "--running").splitlines():
                 subprocess.run(["msb", "stop", name], check=True)
@@ -188,15 +295,7 @@ def main():
         if not has_envrc and (Path(worktree) / "flake.nix").is_file():
             dev_shell = prepare_dev_shell(worktree, state_home / "agent" / "profiles" / name)
 
-        host_store = subprocess.check_output(
-            [
-                "nix", "--extra-experimental-features", "nix-command", "store", "info",
-                "--store", f"unix://{HOST_NIX_SOCKET}", "--json",
-            ],
-            text=True,
-        )
-        if json.loads(host_store).get("trusted") is not False:
-            sys.exit("agent: use an unprivileged account for the host Nix daemon bridge")
+        check_host_nix_trust()
         cache = state_home / "agent" / "direnv" / name
         if ":" in str(cache) or cache.is_relative_to(project):
             sys.exit("agent: direnv state must be outside the project and cannot contain a colon")
@@ -223,7 +322,7 @@ def main():
                 check=True,
             )
         else:
-            mounts = inspect_mounts(name)
+            mounts = inspect_sandbox(name)["mounts"]
             check_existing_flake_mounts(name, mounts, project, cache, flake_mounts)
             if name not in msb("list", "--quiet", "--running").splitlines():
                 subprocess.run(["msb", "start", name], check=True)
