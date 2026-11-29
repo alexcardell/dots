@@ -3,3 +3,8 @@ cpus: 2
 memory: "2G"
 network:
   policy: public
+mounts:
+  - bind: /nix/store
+    target: /nix/store
+    readonly: true
+    nosuid: true

@@ -46,9 +46,12 @@ def external_flake_mounts(project, cache):
     return sorted(mounts)
 
 
-def check_existing_flake_mounts(name, project, cache, expected):
+def inspect_mounts(name):
     info = json.loads(msb("inspect", "--format", "json", name))
-    mounts = (info.get("active_config") or info["config"])["mounts"]
+    return (info.get("active_config") or info["config"])["mounts"]
+
+
+def check_existing_flake_mounts(name, mounts, project, cache, expected):
     existing = {
         (mount.get("host"), mount["guest"], mount.get("options", {}).get("readonly"))
         for mount in mounts
@@ -59,6 +62,29 @@ def check_existing_flake_mounts(name, project, cache, expected):
         sys.exit(
             f"agent: {name} has different external-flake mounts. "
             "Restore the previous setting or recreate the VM after closing its sessions."
+        )
+
+
+def apply_nosuid_to_legacy_mounts(name, mounts, targets):
+    remounts = []
+    for mount in mounts:
+        if mount["guest"] not in targets or mount["type"] != "Bind":
+            continue
+        options = mount["options"]
+        if options.get("nosuid"):
+            continue
+        # Retain other mount flags while hiding file capabilities from the guest kernel.
+        flags = ["remount", "bind", "nosuid", "ro" if options.get("readonly") else "rw"]
+        flags.extend(flag for flag in ("nodev", "noexec") if options.get(flag))
+        remounts.extend([",".join(flags), mount["guest"]])
+    if remounts:
+        subprocess.run(
+            [
+                "msb", "exec", "--no-stdin", name, "--", "/bin/sh", "-eu", "-c",
+                'while [ "$#" -gt 0 ]; do mount -o "$1" -- "$2"; shift 2; done',
+                "sh", *remounts,
+            ],
+            check=True,
         )
 
 
@@ -183,14 +209,13 @@ def main():
         if name not in names:
             extra_mounts = []
             for source, target in flake_mounts:
-                extra_mounts.extend(["--mount-dir", f"{source}:{target}:ro"])
+                extra_mounts.extend(["--mount-dir", f"{source}:{target}:ro,nosuid"])
             subprocess.run(
                 [
-                    "msb", "create", "--conf", config, "--name", name,
-                    "--mount-dir", f"{project}:{project}:rw",
-                    "--mount-dir", "/nix/store:/nix/store:ro",
+                    "msb", "create", "--file", config, "--name", name,
+                    "--mount-dir", f"{project}:{project}:rw,nosuid",
                     # Preserve real symlinks so the host daemon can follow GC roots.
-                    "--mount-dir", f"{cache}:{cache}:rw,stat-virt=off",
+                    "--mount-dir", f"{cache}:{cache}:rw,nosuid,stat-virt=off",
                     *extra_mounts,
                     "--vsock", f"{HOST_NIX_SOCKET}:5000",
                     "--workdir", project,
@@ -198,9 +223,13 @@ def main():
                 check=True,
             )
         else:
-            check_existing_flake_mounts(name, project, cache, flake_mounts)
+            mounts = inspect_mounts(name)
+            check_existing_flake_mounts(name, mounts, project, cache, flake_mounts)
             if name not in msb("list", "--quiet", "--running").splitlines():
                 subprocess.run(["msb", "start", name], check=True)
+            targets = {project, str(cache), "/nix/store"}
+            targets.update(target for _, target in flake_mounts)
+            apply_nosuid_to_legacy_mounts(name, mounts, targets)
         start_nix_bridge(name, guest / "nix", guest / "socat")
 
     bash = guest / "bash"
