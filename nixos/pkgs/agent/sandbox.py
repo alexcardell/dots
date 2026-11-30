@@ -246,18 +246,18 @@ def prepare_guest_image(flake, system, locks):
     return image
 
 
-def prepare_guest_tools(flake, system, profile):
+def prepare_guest_package(flake, system, package, profile):
     profile.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
         output = subprocess.check_output(
             [
                 "nix", "build", "--no-update-lock-file", "--no-link", "--print-out-paths",
-                "--profile", str(profile), f"path:{flake}#packages.{system}.agent-guest",
+                "--profile", str(profile), f"path:{flake}#packages.{system}.{package}",
             ],
             text=True,
         ).strip()
     except subprocess.CalledProcessError:
-        print(f"agent: failed to realize guest tools for {system}", file=sys.stderr)
+        print(f"agent: failed to realize {package} for {system}", file=sys.stderr)
         raise
     return Path(output)
 
@@ -326,9 +326,13 @@ def main():
             sys.exit("agent: direnv state must be outside the project and cannot contain a colon")
         flake_mounts = external_flake_mounts(project, cache)
         cache.mkdir(mode=0o700, parents=True, exist_ok=True)
-        guest = prepare_guest_tools(
-            guest_flake, guest_system, state_home / "agent" / "guest-tools" / name
+        guest = prepare_guest_package(
+            guest_flake, guest_system, "agent-guest", state_home / "agent" / "guest-tools" / name
         )
+        if action == "pi":
+            pi = prepare_guest_package(
+                guest_flake, guest_system, "agent-pi", state_home / "agent" / "harnesses" / name / "pi"
+            ) / "bin/pi"
 
         if name not in names:
             image = prepare_guest_image(guest_flake, guest_system, locks)
@@ -369,13 +373,18 @@ def main():
             f"cd -- {shlex.quote(cwd)}\n"
         )
         guest_rc = upload_shell_rc(name, rc)
-    os.execvp(
-        "msb",
-        [
-            "msb", "exec", "--workdir", cwd, "--env", f"AGENT_DIRENV_CACHE={cache}",
-            name, "--", bash, "--rcfile", guest_rc, "-i",
-        ],
-    )
+    attach = ["msb", "exec", "--workdir", cwd, "--env", f"AGENT_DIRENV_CACHE={cache}"]
+    if action == "pi":
+        attach.extend(["--env", f"PI_CODING_AGENT_DIR={GUEST_HOME}/.local/state/agent/pi"])
+        command = ["direnv", "exec", ".", pi, *arguments] if has_envrc else [pi, *arguments]
+        guest_command = [
+            bash, "--noprofile", "--norc", "-c",
+            'source "$1" || exit; shift; (umask 077; mkdir -p -- "$PI_CODING_AGENT_DIR") && exec "$@"',
+            "agent-pi", guest_rc, *command,
+        ]
+    else:
+        guest_command = [bash, "--rcfile", guest_rc, "-i"]
+    os.execvp("msb", [*attach, name, "--", *guest_command])
 
 
 if __name__ == "__main__":

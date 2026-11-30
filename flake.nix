@@ -198,6 +198,7 @@
         // nixpkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
           agent-guest = import ./nixos/pkgs/agent/guest.nix { inherit pkgs; };
           agent-image = import ./nixos/pkgs/agent/image.nix { inherit pkgs; };
+          agent-pi = llm-agents.packages.${system}.pi;
           pangolin-client = pkgs.callPackage ./nixos/pkgs/pangolin-client { };
         }
       );

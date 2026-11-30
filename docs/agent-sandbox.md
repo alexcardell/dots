@@ -50,6 +50,10 @@ To accept this iteration, have a root agent create a worktree and add a dependen
 
 ## 4. Integrate harness state and daily use
 
-Provide `agent codex` and `agent pi` on personal Linux devices and `agent copilot` on work Macs. Mount the host pi configuration so pi selects its provider. Exercise subscription login and host Ollama connectivity using that configuration. Scope persistent harness state to the appropriate user and device. Verify guest-compatible Metals commands for work Copilot and host-visible tmux status for personal Codex. Expose shell, refresh and stop on both devices. Stopping a project VM affects all its attached panes.
+On Linux, run `agent pi` from a project or nested worktree. If the checkout has an `.envrc`, approve it once with `direnv allow` inside `agent shell` first. Pi starts in your current directory with that checkout's dev environment. Run `/login` in Pi to set up a provider.
+
+Pi stores configuration, login, and sessions in `/root/.local/state/agent/pi` on the project's VM disk. That state survives `agent stop` and subsequent starts. Run `agent pi --continue` from the same directory to resume the latest session. Use `agent pi --help` for Pi's other options.
+
+The remaining rollout covers `agent codex` on personal Linux devices and `agent copilot` on work Macs, access to host Ollama, guest-compatible Metals commands for Copilot, and host-visible tmux status for Codex. Stopping a project VM affects all its attached panes.
 
 To accept this iteration, resume a session after a VM restart, launch a subagent in a second checkout, and try a modified dots tool profile in one project without switching the host configuration. Verify work authentication, certificates and a representative build on a work Mac.

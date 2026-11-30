@@ -6,11 +6,18 @@ usage() {
   # The Nix package defines the platform-specific harness list.
   # shellcheck disable=SC2154
   printf '       agent inspect [%s]\n' "$(IFS='|'; echo "${harnesses[*]}")"
+  if [[ " ${harnesses[*]} " == *" pi "* ]]; then
+    printf '       agent pi [ARGS...]\n'
+  fi
 }
 action=${1:-}
 case "$action" in
   --help|-h) usage; exit 0 ;;
   inspect|shell|stop|mount) shift ;;
+  pi)
+    if [[ " ${harnesses[*]} " != *" pi "* ]]; then usage >&2; exit 2; fi
+    shift
+    ;;
   *) usage >&2; exit 2 ;;
 esac
 if [[ "$action" == inspect ]]; then
@@ -21,7 +28,7 @@ if [[ "$action" == inspect ]]; then
     if [[ "$selected" == "$harness" ]]; then valid=true; break; fi
   done
   if [[ "$valid" == false ]]; then usage >&2; exit 2; fi
-elif [[ "$action" != mount ]] && (( $# )); then
+elif [[ "$action" != mount && "$action" != pi ]] && (( $# )); then
   usage >&2
   exit 2
 fi
