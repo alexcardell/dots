@@ -36,6 +36,8 @@ stdenv.mkDerivation {
     stdenv.cc.cc.lib
   ];
   appendRunpaths = lib.optional stdenv.isLinux "${placeholder "out"}/lib";
+  # Stripping the upstream Darwin binary removes its Hypervisor.framework entitlement.
+  dontStrip = stdenv.isDarwin;
   sourceRoot = ".";
 
   installPhase = ''
