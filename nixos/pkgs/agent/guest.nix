@@ -1,5 +1,6 @@
 { pkgs }:
 let
+  interactiveShell = pkgs.callPackage ../interactive-shell { };
   guestNix = pkgs.writeShellScriptBin "nix" ''
     nix=${pkgs.nixVersions.stable}/bin/nix
     export NIX_REMOTE=unix:///tmp/agent-nix.sock
@@ -70,10 +71,31 @@ let
     ln -sfn ${direnvrc} "$DIRENV_CONFIG/direnvrc"
     eval "$(direnv hook bash)"
   '';
+  guestZsh = pkgs.writeTextDir ".zshrc" ''
+    export SHELL=${interactiveShell.zsh}/bin/zsh
+    export TERMINFO_DIRS="${pkgs.kitty.terminfo}/share/terminfo:$TERMINFO_DIRS"
+    path+=(${pkgs.lib.getBin interactiveShell.zsh}/bin ${pkgs.lib.getBin interactiveShell.fzf}/bin)
+    typeset -U path
+    alias gs='git status -sb'
+
+    shell_state="$HOME/.agent-shell"
+    (umask 077; mkdir -p -- "$shell_state") || return 1
+    HISTFILE="$shell_state/history"
+    HISTSIZE=10000
+    SAVEHIST=10000
+    setopt incappendhistory
+    ZSH_COMPDUMP="$shell_state/zcompdump-$ZSH_VERSION"
+    unset shell_state
+
+    source ${interactiveShell}/share/interactive-shell/init.zsh
+    eval "$(direnv hook zsh)"
+  '';
 in
 pkgs.linkFarm "agent-guest" (pkgs.lib.mapAttrsToList (name: path: { inherit name path; }) {
   bash = "${pkgs.bashInteractive}/bin/bash";
   nix = "${pkgs.nixVersions.stable}/bin/nix";
   socat = "${pkgs.socat}/bin/socat";
   bashrc = guestRc;
+  zsh = "${interactiveShell.zsh}/bin/zsh";
+  zdotdir = guestZsh;
 })

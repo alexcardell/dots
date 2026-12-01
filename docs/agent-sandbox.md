@@ -30,7 +30,9 @@ To accept this iteration, concurrently open two host panes with `agent shell` an
 
 ## 3. Realize and activate a worktree environment
 
-Run `agent shell` and then `direnv allow` inside the guest to approve the checkout's `.envrc`. Bash loads `use flake` with native nix-direnv and checks for changes at the prompt. `direnv exec . <command>` loads the environment for a non-interactive command. A checkout with a flake and no `.envrc` keeps the launch-time activation path.
+Run `agent shell` to open Zsh with the shared dotfiles prompt, vi-mode bindings, and fzf widgets. History and completion caches live under `/root/.agent-shell` on the VM disk.
+
+Run `direnv allow` inside the guest to approve the checkout's `.envrc`. Zsh uses native nix-direnv and checks for changes at the prompt. `direnv exec . <command>` loads the environment for a non-interactive command. For a checkout with a flake and no `.envrc`, the launcher evaluates the dev environment in Bash before starting Zsh.
 
 The guest Nix client connects to the host daemon over vsock as an untrusted client. The host daemon realizes missing paths. The system build installs a native host launcher. Each `agent shell` realizes and roots the Linux `agent-guest` package from the launcher's pinned dots flake. It supplies Bash, Git, Nix, direnv, nix-direnv, and other shared command-line tools through the mounted store. Run `nix run /path/to/dots#agent -- shell` after changing the shared tool list in that checkout to pick up the changes in a new shell on the running VM. Project flakes continue to supply their project-specific tools.
 
