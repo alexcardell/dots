@@ -383,7 +383,12 @@ def main():
             "agent-pi", guest_rc, *command,
         ]
     else:
-        guest_command = [bash, "--rcfile", guest_rc, "-i"]
+        guest_command = [
+            bash, "--noprofile", "--norc", "-c",
+            # ZLE needs a UTF-8 locale to measure the Git markers in the right prompt.
+            'source "$1" || exit; AGENT_SANDBOX=1 LANG="${LANG:-C.UTF-8}" ZDOTDIR="$2" exec "$3" -i',
+            "agent-shell", guest_rc, guest / "zdotdir", guest / "zsh",
+        ]
     os.execvp("msb", [*attach, name, "--", *guest_command])
 
 

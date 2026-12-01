@@ -2,6 +2,7 @@
 {
   imports = [
     ./nvim.nix
+    ./zsh.nix
   ];
 
   manual.html.enable = false;
@@ -78,57 +79,6 @@
     package = pkgs.jdk;
   };
 
-  home.sessionVariables = {
-    # workaround to allow kitty to run darwin-rebuild
-    TERMINFO_DIRS = "${pkgs.kitty.terminfo.outPath}/share/terminfo";
-  };
-
-  programs.direnv = {
-    enable = true;
-    package = pkgs.unstable.direnv;
-    nix-direnv.enable = true;
-  };
-
-  programs.zsh = {
-    enable = true;
-    dotDir = config.home.homeDirectory;
-
-    sessionVariables = {
-      EDITOR = "nvim";
-      ZVM_VI_ESCAPE_BINDKEY = "jk";
-    };
-
-    envExtra =
-      let
-        isDarwin = pkgs.stdenv.isDarwin;
-        baseEnv = builtins.readFile ./zsh/.zshenv;
-        darwinEnv = ''
-          ${builtins.readFile ./zsh/.zshenv.darwin}
-          export SNYK_TOKEN="${pkgs.lib.removeSuffix "\n" (builtins.readFile ../secrets/snyk-ls-token)}"
-        '';
-      in
-      if isDarwin then baseEnv + "\n" + darwinEnv else baseEnv;
-    initContent = builtins.readFile ./zsh/.zshrc;
-
-    plugins = [
-      {
-        name = "zsh-vi-mode";
-        src = pkgs.zsh-vi-mode;
-        file = "share/zsh-vi-mode/zsh-vi-mode.plugin.zsh";
-      }
-    ];
-  };
-
-  home.file.".zsh" = {
-    source = ./zsh/.zsh;
-    recursive = true;
-  };
-
-  programs.autojump = {
-    enable = true;
-    enableZshIntegration = true;
-  };
-
   # Do I need this if the agent is enabled in configuration.nix?
   programs.gpg = {
     enable = true;
@@ -164,12 +114,6 @@
   xdg.configFile.tmux-scripts = {
     source = ./tmux/scripts;
     recursive = true;
-  };
-
-  programs.fzf = {
-    enable = true;
-    # zsh-vi-mode breaks this so it's handled in zshrc
-    enableZshIntegration = false;
   };
 
   programs.htop.enable = true;
