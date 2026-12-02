@@ -33,18 +33,24 @@ elif [[ "$action" != mount && "$action" != pi ]] && (( $# )); then
   exit 2
 fi
 
-worktree=$(git rev-parse --show-toplevel)
-worktree=$(realpath -- "$worktree")
-common=$(git rev-parse --path-format=absolute --git-common-dir)
-common=$(realpath -- "$common")
-project=${common%/.git}
-if [[ "$project" == "$common" || ( "$worktree" != "$project" && "$worktree" != "$project/"* ) ]]; then
-  echo 'Expected a primary checkout with .git or a worktree nested under that checkout.' >&2
-  exit 1
-fi
-digest=$(printf '%s' "$common" | sha256sum)
-vm=agent-${digest:0:24}
 cwd=$(pwd -P)
+if worktree=$(git rev-parse --show-toplevel 2>/dev/null) && [[ -n "$worktree" ]]; then
+  worktree=$(realpath -- "$worktree")
+  common=$(git rev-parse --path-format=absolute --git-common-dir)
+  common=$(realpath -- "$common")
+  project=${common%/.git}
+  if [[ "$project" == "$common" || ( "$worktree" != "$project" && "$worktree" != "$project/"* ) ]]; then
+    echo 'Expected a primary checkout with .git or a worktree nested under that checkout.' >&2
+    exit 1
+  fi
+  identity=$common
+else
+  project=$cwd
+  worktree=$cwd
+  identity=directory:$cwd
+fi
+digest=$(printf '%s' "$identity" | sha256sum)
+vm=agent-${digest:0:24}
 if [[ "$action" != inspect ]]; then
   if [[ "$project" == *:* || "$project" == /nix || "$project" == /nix/* ]]; then
     echo 'Project path must be outside /nix and cannot contain a colon.' >&2
