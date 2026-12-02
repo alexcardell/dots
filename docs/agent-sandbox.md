@@ -1,22 +1,22 @@
 # Project agent sandboxes
 
-A project owns one Linux microVM. Host tmux panes, agents and subagents can use different checkouts inside it. Each checkout owns its dev-shell selection. The project mount intentionally gives collaborators shared access to every nested checkout and the common Git metadata.
+A Git project or a standalone directory owns one Linux microVM. Host tmux panes, agents and subagents can use different checkouts inside a Git project's VM. Each checkout owns its dev-shell selection. The project mount gives collaborators shared access to every nested checkout and the common Git metadata.
 
 ## 1. Resolve the project and device profile
 
-Implemented as the flake package `agent`. From a primary checkout or its nested linked worktree, run the following with the path to your dots checkout.
+Run the following from the directory you want to use, with the path to your dots checkout.
 
 ```sh
 nix run /path/to/dots#agent -- inspect
 ```
 
-The JSON describes the proposed VM name, writable project root, checkout, working directory and harness. The VM name derives from the canonical Git common directory. Moving the primary checkout changes the name. Linux builds accept `inspect codex` and `inspect pi`. Darwin builds accept `inspect copilot`. External linked checkouts and separate Git directories need an explicit mount design before launch support.
+The JSON describes the proposed VM name, writable project root, checkout, working directory and harness. In a Git checkout, the VM name derives from the canonical Git common directory. Outside a checkout, the current directory is the writable project root and its canonical path identifies the VM. Run `agent stop` from that same directory to stop its VM. Linux builds accept `inspect codex` and `inspect pi`. Darwin builds accept `inspect copilot`. External linked checkouts and separate Git directories need an explicit mount design before launch support.
 
-Acceptance requires the same VM name and distinct checkout paths from the root and a nested worktree. Each device must reject harnesses outside its profile.
+Acceptance requires the same VM name and distinct checkout paths from the root and a nested worktree. A standalone directory resolves to the same VM through a symlink. Each device must reject harnesses outside its profile.
 
 ## 2. Boot and attach
 
-Run `nix run /path/to/dots#agent -- shell` from a project or nested worktree. The launcher uses the pinned microsandbox package with the local backend. It locks creation and startup per project, then attaches each pane at its own working directory. In another pane, run `nix run /path/to/dots#agent -- stop` to stop the project VM and keep its state. Stopping the VM disconnects its attached panes.
+Run `nix run /path/to/dots#agent -- shell` from a standalone directory, Git checkout, or nested worktree. The launcher uses the pinned Microsandbox package with the local backend. It locks creation and startup per project, then attaches each pane at its own working directory. In another pane, run `nix run /path/to/dots#agent -- stop` to stop the project VM and keep its state. Stopping the VM disconnects its attached panes.
 
 The launcher passes the Sandboxfile to `msb create --file`. It sets two vCPUs, 2 GiB RAM, public-only guest networking and a read-only, `nosuid` bind mount at `/nix/store`. The launcher supplies the project, cache and approved external directories at creation. [Sandboxfile](../nixos/pkgs/agent/sandbox.yaml) · [Microsandbox configuration reference](https://github.com/superradcompany/microsandbox/blob/v0.8.3/docs/cli/configuration.mdx)
 
