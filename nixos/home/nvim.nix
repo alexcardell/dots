@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 {
   xdg.configFile.nvim = {
     source = ./nvim;
@@ -96,7 +96,6 @@
         plug.nvim-dap
         plug.nvim-dap-ui
         plug.nvim-dap-virtual-text
-        plug.nvim-lint
         plug.nvim-lspconfig
         plug.nvim-jdtls
         plug.nvim-nio
@@ -123,6 +122,8 @@
         plug.vim-fugitive
         plug.vim-pencil
         plug.vim-rhubarb
-      ];
+      ]
+      # Codeberg fetches fail behind Zscaler on work Macs.
+      ++ lib.optional (!pkgs.stdenv.hostPlatform.isDarwin) plug.nvim-lint;
   };
 }

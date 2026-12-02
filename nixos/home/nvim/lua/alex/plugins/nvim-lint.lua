@@ -1,6 +1,6 @@
 local M = {}
 
-M.setup = function()
+M.setup_ = function()
   local lint = require('lint')
 
   lint.linters_by_ft = {
@@ -22,5 +22,12 @@ M.setup = function()
     end,
   })
 end
+
+M.setup = function()
+  if vim.fn.has('mac') == 0 then
+    M.setup_()
+  end
+end
+
 
 return M
