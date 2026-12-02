@@ -40,10 +40,15 @@
     };
 
     packages = [
+      "me.proton.Lumo"
       "org.mixxx.Mixxx"
     ];
 
     overrides = {
+      "me.proton.Lumo".Environment = {
+        GDK_SCALE = "2";
+        WEBKIT_DISABLE_DMABUF_RENDERER = "1";
+      };
       "org.mixxx.Mixxx".Context = {
         filesystems = [
           "/mnt/usb"
