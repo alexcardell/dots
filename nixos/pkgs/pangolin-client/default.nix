@@ -12,11 +12,11 @@ let
   sources = {
     x86_64-linux = {
       arch = "amd64";
-      hash = "sha256-CvLaiaFyS5GrQ9nDyWkRx2l3sXO3Cl2mDhHb6UuAIxU=";
+      hash = "sha256-+kBEzdVV+AYO+ESoME1F0fsHrU7W8pqtwH7rGNG+AAg=";
     };
     aarch64-linux = {
       arch = "arm64";
-      hash = "sha256-fRzqlUPN3/4psotg3TknL3+E/hzLEuHK0VhKwawaPOk=";
+      hash = "sha256-krgML52e9KQYQwgDwI6K3Acz38bIwk2L17Pw7Rq9Qho=";
     };
   };
   source =
@@ -25,7 +25,7 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "pangolin-client";
-  version = "0.2.0";
+  version = "0.3.0";
 
   src = fetchurl {
     url = "https://github.com/fosrl/windows-linux/releases/download/linux-${finalAttrs.version}/pangolin-client-${source.arch}-${finalAttrs.version}.tar.gz";
