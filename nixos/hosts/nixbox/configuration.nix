@@ -110,6 +110,7 @@
       "steam"
       "todoist-electron"
       "discord"
+      "discord-unwrapped"
       "docker-sbx"
     ]
     || lib.hasPrefix "steam-" name

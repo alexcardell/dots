@@ -1,15 +1,5 @@
+{ config, pkgs, ... }:
 {
-  config,
-  pkgs,
-  lib,
-  ...
-}:
-{
-
-  nixpkgs.config.allowUnfreePredicate =
-    pkg:
-    builtins.elem (lib.getName pkg) [
-    ];
 
   programs.nh.darwinFlake = "${config.home.homeDirectory}/dots";
 

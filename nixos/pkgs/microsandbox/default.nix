@@ -30,12 +30,12 @@ stdenv.mkDerivation {
       or (throw "microsandbox: unsupported platform ${stdenv.hostPlatform.system}")
   );
 
-  nativeBuildInputs = if stdenv.isLinux then [ autoPatchelfHook ] else [ makeWrapper ];
-  buildInputs = lib.optionals stdenv.isLinux [
+  nativeBuildInputs = if stdenv.hostPlatform.isLinux then [ autoPatchelfHook ] else [ makeWrapper ];
+  buildInputs = lib.optionals stdenv.hostPlatform.isLinux [
     libcap_ng
     stdenv.cc.cc.lib
   ];
-  appendRunpaths = lib.optional stdenv.isLinux "${placeholder "out"}/lib";
+  appendRunpaths = lib.optional stdenv.hostPlatform.isLinux "${placeholder "out"}/lib";
   sourceRoot = ".";
 
   installPhase = ''
@@ -43,7 +43,7 @@ stdenv.mkDerivation {
     mkdir -p "$out/bin" "$out/lib"
   ''
   + (
-    if stdenv.isLinux then
+    if stdenv.hostPlatform.isLinux then
       ''
         install -m755 msb "$out/bin/msb"
         install -m644 libkrunfw.so.5.6.1 "$out/lib/"

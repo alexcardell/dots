@@ -99,7 +99,7 @@
 
     envExtra =
       let
-        isDarwin = pkgs.stdenv.isDarwin;
+        isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
         baseEnv = builtins.readFile ./zsh/.zshenv;
         darwinEnv = ''
           ${builtins.readFile ./zsh/.zshenv.darwin}
@@ -148,7 +148,7 @@
 
     extraConfig =
       let
-        isDarwin = pkgs.stdenv.isDarwin;
+        isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
         commonConfig = builtins.readFile ./tmux/.tmux.conf;
         darwinConfig = builtins.readFile ./tmux/.tmux.darwin.conf;
       in
