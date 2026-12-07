@@ -3,6 +3,10 @@ let
   tmux-agent-sidebar = pkgs.callPackage ../../../home/tmux/plugins/tmux-agent-sidebar.nix { };
 in
 {
+  imports = [ ./lspmux.nix ];
+
+  services.lspmux.enable = true;
+
   home.file.".codex/hooks.json".text = import ./codex-hooks.nix {
     inherit pkgs tmux-agent-sidebar;
   };
