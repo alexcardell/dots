@@ -61,12 +61,12 @@
           };
           nvim-metals = pkgs.unstable.vimUtils.buildVimPlugin {
             pname = "nvim-metals";
-            version = "a4b20656b";
+            version = "6b63c1c43";
             src = pkgs.unstable.fetchFromGitHub {
               owner = "scalameta";
               repo = "nvim-metals";
-              rev = "a4b20656bf1014404dd63bf9fd5f22fcc50fee52";
-              hash = "sha256-3Vqc82HfKRKw/4LrrpamInCY5uVT6dfuENhmMie0DQ8=";
+              rev = "6b63c1c43613bcd5434cc01b0425fe0b5c02ba7f";
+              hash = "sha256-IkdumPcZgSh1vgKtkBePM7XB8u7Yk4TQkUerhL/D2hI=";
             };
           };
         };
