@@ -206,7 +206,7 @@
             guestFlake = self.outPath;
           };
         }
-        // nixpkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
+        // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           agent-guest = import ./nixos/pkgs/agent/guest.nix { inherit pkgs; };
           agent-image = import ./nixos/pkgs/agent/image.nix { inherit pkgs; };
           agent-codex = llm-agents.packages.${system}.codex;
@@ -232,5 +232,18 @@
         x86_64-linux = nixpkgs.legacyPackages."x86_64-linux".nixfmt-tree;
         aarch64-darwin = nixpkgs.legacyPackages."aarch64-darwin".nixfmt-tree;
       };
+
+      devShells = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
+        {
+          default = pkgs.mkShell {
+            packages = [ ];
+          };
+        }
+      );
+
     };
 }
