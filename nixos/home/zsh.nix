@@ -1,6 +1,16 @@
 { config, pkgs, ... }:
 let
   shell = pkgs.callPackage ../pkgs/interactive-shell { };
+  msbCompletion = pkgs.runCommand "msb-zsh-completion" { nativeBuildInputs = [ pkgs.microsandbox ]; } ''
+    mkdir -p "$out/share/zsh/site-functions"
+    msb completion zsh > msb-completion.zsh
+    # Preserve backend flags before the generated completer shifts the command words.
+    sed -E \
+      -e 's/^_msb\(\) \{$/&\n    local -a msb_words=("''${words[@]:0:$(( CURRENT - 1 ))}")/' \
+      -e 's/((name|names|source|sandbox) -- (Sandbox(\(es\))? (name|to )|Source sandbox name|Positional sandbox name|Owning sandbox)[^:]*):_default/\1:_msb_sandbox_names/' \
+      -e 's/(--sandbox=\[[^]]*\]:SANDBOX):_default/\1:_msb_sandbox_names/' \
+      msb-completion.zsh > "$out/share/zsh/site-functions/_msb"
+  '';
 in
 {
   home.sessionVariables = {
@@ -33,6 +43,18 @@ in
 
     initContent = ''
       ${builtins.readFile ./zsh/.zshrc}
+      fpath=(${msbCompletion}/share/zsh/site-functions "''${fpath[@]}")
+      _msb_sandbox_names() {
+        local names
+        local -a backend
+        if (( ''${msb_words[(Ie)--local]} )); then
+          backend=(--local)
+        elif (( ''${msb_words[(Ie)--remote]} )); then
+          backend=(--remote)
+        fi
+        names=$(command msb "''${backend[@]}" list --quiet 2>/dev/null) || return 1
+        [[ -n "$names" ]] && compadd -- "''${(@f)names}"
+      }
       source ${shell}/share/interactive-shell/init.zsh
 
       # Register the Bash-style AWS completer after compinit.
