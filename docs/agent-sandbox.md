@@ -64,6 +64,14 @@ At launch, `msbx` copies the host's global Codex config, `AGENTS.md` and its ove
 
 With file-backed login, `msbx` seeds the guest from the host's `auth.json`. The VM keeps its own copy and retains any guest token refresh until the host file changes. Host and guest logins can require a fresh sign-in if one copy's refresh token expires. If the host uses a keyring, run `msbx codex login --device-auth` to sign in inside the VM. [Codex authentication](https://learn.chatgpt.com/docs/auth)
 
-The remaining rollout covers `msbx copilot` on work Macs, access to host Ollama, guest-compatible Metals commands for Copilot, and host-visible tmux status for Codex. Stopping a project VM affects all its attached panes.
+On a Mac, run `msbx copilot` from a project or nested worktree to start Copilot CLI in the Linux guest with the checkout's dev environment. Run `msbx copilot login --device-code` to sign in to GitHub from the guest. Copilot keeps its login and sessions on the project VM disk under `/root/.copilot`. Arguments go directly to Copilot CLI. [Copilot CLI authentication](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli)
+
+Use `MSBX_GITHUB_AUTH=1 msbx codex` to enable the host GitHub CLI login for `gh` inside the project VM. Stop an existing project VM before enabling it. Once configured, subsequent `msbx` boots fetch the current token with `gh auth token --hostname github.com`. The guest receives a placeholder, and Microsandbox replaces it in the `Authorization` header for `api.github.com`.
+
+The installed launcher pins the guest tool list to the dots revision it was built from. To use the current dots checkout before activating a new system configuration, run `MSBX_GITHUB_AUTH=1 nix run /path/to/dots#msbx -- shell` from the project directory.
+
+Use `MSBX_COPILOT_AUTH=1 msbx copilot` when creating a new project VM to enable protected Copilot authentication. The host's `COPILOT_GITHUB_TOKEN` takes precedence, with the host GitHub CLI login as a fallback. Copilot has a separate placeholder and a rule for GitHub's API and Copilot model endpoints. Processes in the shared VM can use these placeholders against their allowed hosts. [Microsandbox protected secrets](https://github.com/superradcompany/microsandbox/blob/v0.8.3/docs/sandboxes/secrets.mdx)
+
+The remaining rollout covers access to host Ollama, guest-compatible Metals commands for Copilot, and host-visible tmux status for Codex. Stopping a project VM affects all its attached panes.
 
 To accept this iteration, resume a session after a VM restart, launch a subagent in a second checkout, and try a modified dots tool profile in one project without switching the host configuration. Verify work authentication, certificates and a representative build on a work Mac.

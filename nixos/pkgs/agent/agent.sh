@@ -9,7 +9,7 @@ usage() {
   printf '       msbx inspect [%s]\n' "$(IFS='|'; echo "${harnesses[*]}")"
   for harness in "${harnesses[@]}"; do
     case "$harness" in
-      codex|pi) printf '       msbx %s [ARGS...]\n' "$harness" ;;
+      codex|copilot|pi) printf '       msbx %s [ARGS...]\n' "$harness" ;;
     esac
   done
 }
@@ -17,7 +17,7 @@ action=${1:-}
 case "$action" in
   --help|-h) usage; exit 0 ;;
   inspect|shell|show|stop|mount) shift ;;
-  codex|pi)
+  codex|copilot|pi)
     if [[ " ${harnesses[*]} " != *" $action "* ]]; then usage >&2; exit 2; fi
     shift
     ;;

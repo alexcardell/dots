@@ -50,6 +50,7 @@ let
       pkgs.coreutils
       pkgs.direnv
       pkgs.git
+      pkgs.gh
       pkgs.socat
       pkgs.ripgrep
       pkgs.fd

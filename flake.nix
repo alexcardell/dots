@@ -210,6 +210,16 @@
           agent-guest = import ./nixos/pkgs/agent/guest.nix { inherit pkgs; };
           agent-image = import ./nixos/pkgs/agent/image.nix { inherit pkgs; };
           agent-codex = llm-agents.packages.${system}.codex;
+          agent-copilot = pkgs.writeShellScriptBin "copilot" ''
+            # Copilot's glibc binary otherwise detects Alpine's musl ldd.
+            exec ${pkgs.util-linux}/bin/unshare --mount -- ${pkgs.bash}/bin/bash -e -c '
+              ${pkgs.util-linux}/bin/mount --bind ${pkgs.glibc.bin}/bin/ldd /usr/bin/ldd
+              if [[ -r /.msb/tls/ca.pem ]]; then
+                export NODE_EXTRA_CA_CERTS="''${NODE_EXTRA_CA_CERTS:-/.msb/tls/ca.pem}"
+              fi
+              exec ${llm-agents.packages.${system}.copilot-cli}/bin/copilot "$@"
+            ' copilot "$@"
+          '';
           agent-pi = llm-agents.packages.${system}.pi;
           pangolin-client = pkgs.callPackage ./nixos/pkgs/pangolin-client { };
         }

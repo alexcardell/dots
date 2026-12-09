@@ -1,6 +1,7 @@
 {
   writeShellApplication,
   git,
+  gh,
   coreutils,
   jq,
   stdenv,
@@ -13,6 +14,7 @@ writeShellApplication {
   name = "msbx";
   runtimeInputs = [
     git
+    gh
     coreutils
     jq
     python3

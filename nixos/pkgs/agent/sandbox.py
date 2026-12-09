@@ -1,10 +1,12 @@
 import argparse
+from contextlib import contextmanager
 import fcntl
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
+import secrets
 import shlex
 import subprocess
 import sys
@@ -18,6 +20,11 @@ HOST_NIX_SOCKET = "/nix/var/nix/daemon-socket/socket"
 GUEST_NIX_SOCKET = "unix:///tmp/agent-nix.sock"
 GUEST_HOME = Path("/root")
 GUEST_CODEX_HOME = GUEST_HOME / ".codex"
+GITHUB_SECRET = "GH_TOKEN:headers=authorization@api.github.com"
+COPILOT_HOSTS = (
+    "api.github.com", "api.githubcopilot.com",
+    "api.business.githubcopilot.com", "api.enterprise.githubcopilot.com",
+)
 
 
 def msb(*args):
@@ -54,6 +61,53 @@ def external_flake_mounts(project, cache):
 def inspect_sandbox(name):
     info = json.loads(msb("inspect", "--format", "json", name))
     return info.get("active_config") or info["config"]
+
+
+def configured_secrets(config):
+    return {secret["env_var"]: secret for secret in config.get("network", {}).get("secrets", {}).get("secrets", [])}
+
+
+def host_github_token():
+    token = subprocess.check_output(["gh", "auth", "token", "--hostname", "github.com"], text=True).strip()
+    if not token:
+        sys.exit("msbx: GitHub CLI did not return a token for github.com")
+    return token
+
+
+def secret_environment(github_auth, copilot_auth):
+    if not (github_auth or copilot_auth):
+        return None
+    env = os.environ.copy()
+    copilot_token = env.get("COPILOT_GITHUB_TOKEN", "").strip() if copilot_auth else ""
+    if github_auth or (copilot_auth and not copilot_token):
+        gh_token = host_github_token()
+        if github_auth:
+            env["GH_TOKEN"] = gh_token
+        if copilot_auth and not copilot_token:
+            copilot_token = gh_token
+    if copilot_auth:
+        env["COPILOT_GITHUB_TOKEN"] = copilot_token
+    return env
+
+
+@contextmanager
+def secret_create_args(github_auth, copilot_auth, placeholder=None):
+    args = ["--secret", GITHUB_SECRET] if github_auth else []
+    if not copilot_auth:
+        yield args
+        return
+    # Copilot validates the token's shape before any request reaches the MSB proxy.
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".json") as config:
+        json.dump({
+            "COPILOT_GITHUB_TOKEN": {
+                "value": "${COPILOT_GITHUB_TOKEN}",
+                "placeholder": placeholder or f"gho_{secrets.token_hex(18)}",
+                "allow": COPILOT_HOSTS,
+                "substitution": {"headers": True, "header_fields": ["authorization"]},
+            },
+        }, config)
+        config.flush()
+        yield [*args, "--secret-conf", config.name]
 
 
 def check_existing_flake_mounts(name, mounts, project, cache, expected):
@@ -165,6 +219,11 @@ def mount_and_reboot(name, names, sandboxfile, arguments):
     ]
     access = "rw" if options.rw else "ro"
     resources = config["resources"]
+    vm_secrets = configured_secrets(config)
+    github_auth = "GH_TOKEN" in vm_secrets
+    copilot_auth = "COPILOT_GITHUB_TOKEN" in vm_secrets
+    copilot_placeholder = vm_secrets.get("COPILOT_GITHUB_TOKEN", {}).get("placeholder")
+    boot_env = secret_environment(github_auth, copilot_auth)
     group = f"{name}-mount-{uuid.uuid4().hex[:12]}"
     running = name in msb("list", "--quiet", "--running").splitlines()
     check_host_nix_trust()
@@ -176,21 +235,23 @@ def mount_and_reboot(name, names, sandboxfile, arguments):
             ["msb", "snapshot", "create", "--sandbox", name, "--name", "before-mount", group],
             check=True,
         )
-        subprocess.run(
-            [
-                "msb", "create", "--file", sandboxfile,
-                "--from-snapshot", group, "--checkpoint", "before-mount",
-                "--replace", "--name", name, "--workdir", config["runtime"]["workdir"],
-                "--cpus", str(resources["cpus"]), "--max-cpus", str(resources["max_cpus"]),
-                "--memory", f"{resources['memory_mib']}M",
-                "--max-memory", f"{resources['max_memory_mib']}M",
-                *existing, *routes, "--mount-dir", f"{path}:{path}:{access},nosuid",
-            ],
-            check=True,
-        )
+        with secret_create_args(github_auth, copilot_auth, copilot_placeholder) as secret_args:
+            subprocess.run(
+                [
+                    "msb", "create", "--file", sandboxfile,
+                    "--from-snapshot", group, "--checkpoint", "before-mount",
+                    "--replace", "--name", name, "--workdir", config["runtime"]["workdir"],
+                    "--cpus", str(resources["cpus"]), "--max-cpus", str(resources["max_cpus"]),
+                    "--memory", f"{resources['memory_mib']}M",
+                    "--max-memory", f"{resources['max_memory_mib']}M",
+                    *existing, *routes, *secret_args, "--mount-dir", f"{path}:{path}:{access},nosuid",
+                ],
+                env=boot_env,
+                check=True,
+            )
     except subprocess.CalledProcessError:
         if running and name in msb("list", "--quiet", "--stopped").splitlines():
-            subprocess.run(["msb", "start", name], check=False)
+            subprocess.run(["msb", "start", name], env=boot_env, check=False)
         raise
     print(f"Mounted {path}. Reconnect with msbx shell. Recovery checkpoint: {group}:before-mount")
 
@@ -413,34 +474,53 @@ def main():
         guest = prepare_guest_package(
             guest_flake, guest_system, "agent-guest", state_home / "agent" / "guest-tools" / name
         )
-        if action in ("codex", "pi"):
+        if action in ("codex", "copilot", "pi"):
             harness = prepare_guest_package(
                 guest_flake, guest_system, f"agent-{action}",
                 state_home / "agent" / "harnesses" / name / action,
             ) / "bin" / action
 
+        github_auth = os.environ.get("MSBX_GITHUB_AUTH") == "1"
+        copilot_auth = os.environ.get("MSBX_COPILOT_AUTH") == "1"
         if name not in names:
             image = prepare_guest_image(guest_flake, guest_system, locks)
             extra_mounts = []
             for source, target in flake_mounts:
                 extra_mounts.extend(["--mount-dir", f"{source}:{target}:ro,nosuid"])
-            subprocess.run(
-                [
-                    "msb", "create", "--file", config, "--pull", "never", "--name", name,
-                    "--mount-dir", f"{project}:{project}:rw,nosuid",
-                    # Preserve real symlinks so the host daemon can follow GC roots.
-                    "--mount-dir", f"{cache}:{cache}:rw,nosuid,stat-virt=off",
-                    *extra_mounts,
-                    "--vsock", f"{HOST_NIX_SOCKET}:5000",
-                    "--workdir", project, image,
-                ],
-                check=True,
-            )
+            with secret_create_args(github_auth, copilot_auth) as secret_args:
+                subprocess.run(
+                    [
+                        "msb", "create", "--file", config, "--pull", "never", "--name", name,
+                        "--mount-dir", f"{project}:{project}:rw,nosuid",
+                        # Preserve real symlinks so the host daemon can follow GC roots.
+                        "--mount-dir", f"{cache}:{cache}:rw,nosuid,stat-virt=off",
+                        *extra_mounts, *secret_args,
+                        "--vsock", f"{HOST_NIX_SOCKET}:5000",
+                        "--workdir", project, image,
+                    ],
+                    env=secret_environment(github_auth, copilot_auth),
+                    check=True,
+                )
         else:
-            mounts = inspect_sandbox(name)["mounts"]
+            vm_config = inspect_sandbox(name)
+            mounts = vm_config["mounts"]
             check_existing_flake_mounts(name, mounts, project, cache, flake_mounts)
-            if name not in msb("list", "--quiet", "--running").splitlines():
-                subprocess.run(["msb", "start", name], check=True)
+            vm_secrets = configured_secrets(vm_config)
+            has_github_secret = "GH_TOKEN" in vm_secrets
+            has_copilot_secret = "COPILOT_GITHUB_TOKEN" in vm_secrets
+            running = name in msb("list", "--quiet", "--running").splitlines()
+            if copilot_auth and not has_copilot_secret:
+                sys.exit("msbx: protected Copilot auth requires a new project VM")
+            if github_auth and not has_github_secret and running:
+                sys.exit("msbx: stop the project VM before enabling protected GitHub auth")
+            if not running:
+                boot_env = secret_environment(github_auth or has_github_secret, has_copilot_secret)
+                if github_auth and not has_github_secret:
+                    subprocess.run(
+                        ["msb", "modify", name, "--secret", GITHUB_SECRET, "--next-start"],
+                        env=boot_env, check=True,
+                    )
+                subprocess.run(["msb", "start", name], env=boot_env, check=True)
             targets = {project, str(cache), "/nix/store"}
             targets.update(target for _, target in flake_mounts)
             apply_nosuid_to_legacy_mounts(name, mounts, targets)
@@ -469,13 +549,18 @@ def main():
             "agent-pi", guest_rc,
             *(["direnv", "exec", "."] if has_envrc else []), harness, *arguments,
         ]
-    elif action == "codex":
+    elif action in ("codex", "copilot"):
+        if action == "codex":
+            command = [
+                "env", f"CODEX_HOME={GUEST_CODEX_HOME}", harness,
+                "-c", 'cli_auth_credentials_store="file"',
+            ]
+        else:
+            command = ["env", f"COPILOT_HOME={GUEST_HOME}/.copilot", harness]
         guest_command = [
             bash, "--noprofile", "--norc", "-c", 'source "$1" || exit; shift; exec "$@"',
-            "msbx-codex", guest_rc,
-            *(["direnv", "exec", "."] if has_envrc else []),
-            "env", f"CODEX_HOME={GUEST_CODEX_HOME}", harness,
-            "-c", 'cli_auth_credentials_store="file"', *arguments,
+            f"msbx-{action}", guest_rc,
+            *(["direnv", "exec", "."] if has_envrc else []), *command, *arguments,
         ]
     else:
         guest_command = [
