@@ -1,21 +1,24 @@
 # shellcheck shell=bash
 
 usage() {
-  printf 'Usage: agent shell | stop\n'
-  printf '       agent mount [--rw] DIRECTORY\n'
+  local harness
+  printf 'Usage: msbx shell | stop\n'
+  printf '       msbx mount [--rw] DIRECTORY\n'
   # The Nix package defines the platform-specific harness list.
   # shellcheck disable=SC2154
-  printf '       agent inspect [%s]\n' "$(IFS='|'; echo "${harnesses[*]}")"
-  if [[ " ${harnesses[*]} " == *" pi "* ]]; then
-    printf '       agent pi [ARGS...]\n'
-  fi
+  printf '       msbx inspect [%s]\n' "$(IFS='|'; echo "${harnesses[*]}")"
+  for harness in "${harnesses[@]}"; do
+    case "$harness" in
+      codex|pi) printf '       msbx %s [ARGS...]\n' "$harness" ;;
+    esac
+  done
 }
 action=${1:-}
 case "$action" in
   --help|-h) usage; exit 0 ;;
   inspect|shell|stop|mount) shift ;;
-  pi)
-    if [[ " ${harnesses[*]} " != *" pi "* ]]; then usage >&2; exit 2; fi
+  codex|pi)
+    if [[ " ${harnesses[*]} " != *" $action "* ]]; then usage >&2; exit 2; fi
     shift
     ;;
   *) usage >&2; exit 2 ;;
@@ -28,7 +31,7 @@ if [[ "$action" == inspect ]]; then
     if [[ "$selected" == "$harness" ]]; then valid=true; break; fi
   done
   if [[ "$valid" == false ]]; then usage >&2; exit 2; fi
-elif [[ "$action" != mount && "$action" != pi ]] && (( $# )); then
+elif [[ "$action" == shell || "$action" == stop ]] && (( $# )); then
   usage >&2
   exit 2
 fi

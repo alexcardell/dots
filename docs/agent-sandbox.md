@@ -7,34 +7,34 @@ A Git project or a standalone directory owns one Linux microVM. Host tmux panes,
 Run the following from the directory you want to use, with the path to your dots checkout.
 
 ```sh
-nix run /path/to/dots#agent -- inspect
+nix run /path/to/dots#msbx -- inspect
 ```
 
-The JSON describes the proposed VM name, writable project root, checkout, working directory and harness. In a Git checkout, the VM name derives from the canonical Git common directory. Outside a checkout, the current directory is the writable project root and its canonical path identifies the VM. Run `agent stop` from that same directory to stop its VM. Linux builds accept `inspect codex` and `inspect pi`. Darwin builds accept `inspect copilot`. External linked checkouts and separate Git directories need an explicit mount design before launch support.
+The JSON describes the proposed VM name, writable project root, checkout, working directory and harness. In a Git checkout, the VM name derives from the canonical Git common directory. Outside a checkout, the current directory is the writable project root and its canonical path identifies the VM. Run `msbx stop` from that same directory to stop its VM. Linux builds accept `inspect codex` and `inspect pi`. Darwin builds accept `inspect copilot`. External linked checkouts and separate Git directories need an explicit mount design before launch support.
 
 Acceptance requires the same VM name and distinct checkout paths from the root and a nested worktree. A standalone directory resolves to the same VM through a symlink. Each device must reject harnesses outside its profile.
 
 ## 2. Boot and attach
 
-Run `nix run /path/to/dots#agent -- shell` from a standalone directory, Git checkout, or nested worktree. The launcher uses the pinned Microsandbox package with the local backend. It locks creation and startup per project, then attaches each pane at its own working directory. In another pane, run `nix run /path/to/dots#agent -- stop` to stop the project VM and keep its state. Stopping the VM disconnects its attached panes.
+Run `nix run /path/to/dots#msbx -- shell` from a standalone directory, Git checkout, or nested worktree. The launcher uses the pinned Microsandbox package with the local backend. It locks creation and startup per project, then attaches each pane at its own working directory. In another pane, run `nix run /path/to/dots#msbx -- stop` to stop the project VM and keep its state. Stopping the VM disconnects its attached panes.
 
 The launcher passes the Sandboxfile to `msb create --file`. It sets two vCPUs, 2 GiB RAM, public-only guest networking and a read-only, `nosuid` bind mount at `/nix/store`. The launcher supplies the project, cache and approved external directories at creation. [Sandboxfile](../nixos/pkgs/agent/sandbox.yaml) · [Microsandbox configuration reference](https://github.com/superradcompany/microsandbox/blob/v0.8.3/docs/cli/configuration.mdx)
 
-On first VM creation, the launcher imports the architecture-specific `agent-image` from the pinned dots flake if its tag is missing from the local Microsandbox cache. Projects share the imported image. The image supplies Alpine 3.22, BusyBox, `/bin/sh`, and a public CA bundle. Existing VMs boot from their recorded image, and `agent mount` restores that image from the disk checkpoint.
+On first VM creation, the launcher imports the architecture-specific `agent-image` from the pinned dots flake if its tag is missing from the local Microsandbox cache. Projects share the imported image. The image supplies Alpine 3.22, BusyBox, `/bin/sh`, and a public CA bundle. Existing VMs boot from their recorded image, and `msbx mount` restores that image from the disk checkpoint.
 
 The launcher uses `nosuid` on its host bind mounts so the Linux guest skips file capability checks. This keeps executables usable despite the v0.8.3 bind-mount regression. When attaching to a VM created with an older configuration, the launcher applies the flag inside the VM. [Microsandbox bind-mount regression](https://github.com/superradcompany/microsandbox/issues/2121)
 
-From any worktree, run `agent mount ../api` to mount a host directory at its absolute path in the project's shared VM. The mount is read-only by default. Use `agent mount --rw ../api` when the guest needs write access. The launcher shuts down the VM, takes a disk checkpoint, and boots the same VM name with the previous mounts and the new directory. Guest files survive. Running shells and agents disconnect, and `agent shell` reconnects to the new boot. The command prints the recovery checkpoint and leaves it available. [Microsandbox checkpoint restore](https://github.com/superradcompany/microsandbox/blob/v0.8.3/docs/cli/sandbox-commands.mdx#msb-create)
+From any worktree, run `msbx mount ../api` to mount a host directory at its absolute path in the project's shared VM. The mount is read-only by default. Use `msbx mount --rw ../api` when the guest needs write access. The launcher shuts down the VM, takes a disk checkpoint, and boots the same VM name with the previous mounts and the new directory. Guest files survive. Running shells and agents disconnect, and `msbx shell` reconnects to the new boot. The command prints the recovery checkpoint and leaves it available. [Microsandbox checkpoint restore](https://github.com/superradcompany/microsandbox/blob/v0.8.3/docs/cli/sandbox-commands.mdx#msb-create)
 
-To accept this iteration, concurrently open two host panes with `agent shell` and verify they reach one VM. Create a nested worktree inside it and enter it from the host. Execute a new host-realized Linux store path in two already-running project VMs on both platforms. Confirm guest store writes fail.
+To accept this iteration, concurrently open two host panes with `msbx shell` and verify they reach one VM. Create a nested worktree inside it and enter it from the host. Execute a new host-realized Linux store path in two already-running project VMs on both platforms. Confirm guest store writes fail.
 
 ## 3. Realize and activate a worktree environment
 
-Run `agent shell` to open Zsh with the shared dotfiles prompt, vi-mode bindings, and fzf widgets. History and completion caches live under `/root/.agent-shell` on the VM disk.
+Run `msbx shell` to open Zsh with the shared dotfiles prompt, vi-mode bindings, and fzf widgets. History and completion caches live under `/root/.agent-shell` on the VM disk.
 
 Run `direnv allow` inside the guest to approve the checkout's `.envrc`. Zsh uses native nix-direnv and checks for changes at the prompt. `direnv exec . <command>` loads the environment for a non-interactive command. For a checkout with a flake and no `.envrc`, the launcher evaluates the dev environment in Bash before starting Zsh.
 
-The guest Nix client connects to the host daemon over vsock as an untrusted client. The host daemon realizes missing paths. The system build installs a native host launcher. Each `agent shell` realizes and roots the Linux `agent-guest` package from the launcher's pinned dots flake. It supplies Bash, Git, Nix, direnv, nix-direnv, and other shared command-line tools through the mounted store. Run `nix run /path/to/dots#agent -- shell` after changing the shared tool list in that checkout to pick up the changes in a new shell on the running VM. Project flakes continue to supply their project-specific tools.
+The guest Nix client connects to the host daemon over vsock as an untrusted client. The host daemon realizes missing paths. The system build installs a native host launcher. Each `msbx shell` realizes and roots the Linux `agent-guest` package from the launcher's pinned dots flake. It supplies Bash, Git, Nix, direnv, nix-direnv, and other shared command-line tools through the mounted store. Run `nix run /path/to/dots#msbx -- shell` after changing the shared tool list in that checkout to pick up the changes in a new shell on the running VM. Project flakes continue to supply their project-specific tools.
 
 On Darwin, `nix.linux-builder` handles `aarch64-linux` cache misses for the image, guest tools, and project dependencies. Activate the Darwin system configuration before opening the first guest shell so the builder service is running.
 
@@ -52,10 +52,16 @@ To accept this iteration, have a root agent create a worktree and add a dependen
 
 ## 4. Integrate harness state and daily use
 
-On Linux, run `agent pi` from a project or nested worktree. If the checkout has an `.envrc`, approve it once with `direnv allow` inside `agent shell` first. Pi starts in your current directory with that checkout's dev environment. Run `/login` in Pi to set up a provider.
+On Linux, run `msbx pi` from a project or nested worktree. If the checkout has an `.envrc`, approve it once with `direnv allow` inside `msbx shell` first. Pi starts in your current directory with that checkout's dev environment. Run `/login` in Pi to set up a provider.
 
-Pi stores configuration, login, and sessions in `/root/.local/state/agent/pi` on the project's VM disk. That state survives `agent stop` and subsequent starts. Run `agent pi --continue` from the same directory to resume the latest session. Use `agent pi --help` for Pi's other options.
+Pi stores configuration, login, and sessions in `/root/.local/state/agent/pi` on the project's VM disk. That state survives `msbx stop` and subsequent starts. Run `msbx pi --continue` from the same directory to resume the latest session. Use `msbx pi --help` for Pi's other options.
 
-The remaining rollout covers `agent codex` on personal Linux devices and `agent copilot` on work Macs, access to host Ollama, guest-compatible Metals commands for Copilot, and host-visible tmux status for Codex. Stopping a project VM affects all its attached panes.
+On Linux, run `msbx codex` to start Codex in the current checkout and its dev environment. Arguments go directly to Codex. Use `msbx codex resume --last` to continue a session saved in the project VM. If the checkout uses `.envrc`, approve it with `direnv allow` inside `msbx shell` first.
+
+At launch, `msbx` copies the host's global Codex config, `AGENTS.md` and its override, rules, and user skills into the VM. It reads the host profile from `$CODEX_HOME` or `~/.codex` and also imports `~/.agents/skills`. Configured tools and paths must be available inside the VM. [Codex global instructions](https://learn.chatgpt.com/docs/agent-configuration/agents-md) · [Codex skills](https://learn.chatgpt.com/docs/build-skills)
+
+With file-backed login, `msbx` seeds the guest from the host's `auth.json`. The VM keeps its own copy and retains any guest token refresh until the host file changes. Host and guest logins can require a fresh sign-in if one copy's refresh token expires. If the host uses a keyring, run `msbx codex login --device-auth` to sign in inside the VM. [Codex authentication](https://learn.chatgpt.com/docs/auth)
+
+The remaining rollout covers `msbx copilot` on work Macs, access to host Ollama, guest-compatible Metals commands for Copilot, and host-visible tmux status for Codex. Stopping a project VM affects all its attached panes.
 
 To accept this iteration, resume a session after a VM restart, launch a subagent in a second checkout, and try a modified dots tool profile in one project without switching the host configuration. Verify work authentication, certificates and a representative build on a work Mac.

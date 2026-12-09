@@ -51,7 +51,7 @@
       lspmux
       mcp-nixos
       microsandbox
-      agent
+      msbx
       nerd-fonts.sauce-code-pro
       nodejs_22
       pre-commit

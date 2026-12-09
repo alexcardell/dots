@@ -1,6 +1,7 @@
 import argparse
 import fcntl
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import platform
 import shlex
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import uuid
@@ -16,6 +18,7 @@ import uuid
 HOST_NIX_SOCKET = "/nix/var/nix/daemon-socket/socket"
 GUEST_NIX_SOCKET = "unix:///tmp/agent-nix.sock"
 GUEST_HOME = Path("/root")
+GUEST_CODEX_HOME = GUEST_HOME / ".codex"
 
 
 def msb(*args):
@@ -33,7 +36,7 @@ def external_flake_mounts(project, cache):
             continue
         path = Path(os.path.abspath(Path(entry).expanduser()))
         if not path.is_relative_to(home) or path == home:
-            sys.exit(f"agent: AGENT_EXTERNAL_FLAKES_DIR entry must be under your home: {entry}")
+            sys.exit(f"msbx: AGENT_EXTERNAL_FLAKES_DIR entry must be under your home: {entry}")
         if not path.exists():
             continue
         source = path.resolve()
@@ -44,7 +47,7 @@ def external_flake_mounts(project, cache):
             or any(source.is_relative_to(path) for path in protected[:-1])
             or ":" in f"{source}{target}"
         ):
-            sys.exit(f"agent: invalid external-flake directory: {entry}")
+            sys.exit(f"msbx: invalid external-flake directory: {entry}")
         mounts.add((str(source), str(target)))
     return sorted(mounts)
 
@@ -63,7 +66,7 @@ def check_existing_flake_mounts(name, mounts, project, cache, expected):
     }
     if existing != {(*mount, True) for mount in expected}:
         sys.exit(
-            f"agent: {name} has different external-flake mounts. "
+            f"msbx: {name} has different external-flake mounts. "
             "Restore the previous setting or recreate the VM after closing its sessions."
         )
 
@@ -93,10 +96,10 @@ def apply_nosuid_to_legacy_mounts(name, mounts, targets):
 
 def bind_args(mount):
     if mount["type"] != "Bind":
-        sys.exit(f"agent: cannot carry forward mount {mount['guest']} of type {mount['type']}")
+        sys.exit(f"msbx: cannot carry forward mount {mount['guest']} of type {mount['type']}")
     source, target = mount["host"], mount["guest"]
     if ":" in source or ":" in target:
-        sys.exit(f"agent: cannot carry forward a mount path containing a colon: {target}")
+        sys.exit(f"msbx: cannot carry forward a mount path containing a colon: {target}")
     options = mount["options"]
     flags = ["ro" if options["readonly"] else "rw", "nosuid"]
     flags.extend(flag for flag in ("nodev", "noexec") if options.get(flag))
@@ -120,11 +123,11 @@ def check_host_nix_trust():
         text=True,
     )
     if json.loads(host_store).get("trusted") is not False:
-        sys.exit("agent: use an unprivileged account for the host Nix daemon bridge")
+        sys.exit("msbx: use an unprivileged account for the host Nix daemon bridge")
 
 
 def mount_and_reboot(name, names, sandboxfile, arguments):
-    parser = argparse.ArgumentParser(prog="agent mount", description="Mount a directory and reboot the project VM.")
+    parser = argparse.ArgumentParser(prog="msbx mount", description="Mount a directory and reboot the project VM.")
     parser.add_argument("--rw", action="store_true", help="allow guest writes to the directory")
     parser.add_argument("directory", type=Path)
     options = parser.parse_args(arguments)
@@ -138,9 +141,9 @@ def mount_and_reboot(name, names, sandboxfile, arguments):
         or any(path.is_relative_to(parent) for parent in reserved)
         or ":" in str(path)
     ):
-        sys.exit(f"agent: choose a dedicated directory outside the guest system paths: {path}")
+        sys.exit(f"msbx: choose a dedicated directory outside the guest system paths: {path}")
     if name not in names:
-        sys.exit(f"agent: {name} does not exist. Start it with agent shell first.")
+        sys.exit(f"msbx: {name} does not exist. Start it with msbx shell first.")
 
     config = inspect_sandbox(name)
     mounts = config["mounts"]
@@ -148,11 +151,11 @@ def mount_and_reboot(name, names, sandboxfile, arguments):
         target = Path(mount["guest"])
         if target == path and mount.get("host") == str(path):
             if options.rw and mount["options"]["readonly"]:
-                sys.exit(f"agent: {path} is already mounted read-only")
+                sys.exit(f"msbx: {path} is already mounted read-only")
             print(f"{name} already mounts {path}")
             return
         if path.is_relative_to(target) or target.is_relative_to(path):
-            sys.exit(f"agent: {path} overlaps the existing guest mount {target}")
+            sys.exit(f"msbx: {path} overlaps the existing guest mount {target}")
 
     # Supply each existing resource explicitly. A disk checkpoint captures guest files.
     existing = [arg for mount in mounts for arg in bind_args(mount)]
@@ -190,7 +193,7 @@ def mount_and_reboot(name, names, sandboxfile, arguments):
         if running and name in msb("list", "--quiet", "--stopped").splitlines():
             subprocess.run(["msb", "start", name], check=False)
         raise
-    print(f"Mounted {path}. Reconnect with agent shell. Recovery checkpoint: {group}:before-mount")
+    print(f"Mounted {path}. Reconnect with msbx shell. Recovery checkpoint: {group}:before-mount")
 
 
 def prepare_dev_shell(worktree, profiles):
@@ -220,6 +223,72 @@ def upload_shell_rc(name, script):
         input=script,
         text=True,
     ).strip()
+
+
+def sync_codex_profile(name, guest):
+    host_home = Path.home()
+    codex_home = Path(os.environ.get("CODEX_HOME") or host_home / ".codex")
+    context = ("config.toml", "AGENTS.md", "AGENTS.override.md", "rules", "skills")
+    try:
+        auth = (codex_home / "auth.json").read_bytes()
+    except FileNotFoundError:
+        auth = None
+
+    # Keep credentials out of local temporary files, command arguments and Nix paths.
+    payload = io.BytesIO()
+    with tarfile.open(fileobj=payload, mode="w:gz", dereference=True) as archive:
+        for entry in context:
+            source = codex_home / entry
+            if source.is_file() or source.is_dir():
+                archive.add(source, arcname=entry)
+        user_skills = host_home / ".agents/skills"
+        if user_skills.is_dir():
+            archive.add(user_skills, arcname="user-skills")
+        if auth is not None:
+            for entry, data in (
+                ("auth.json", auth),
+                ("host-auth.sha256", hashlib.sha256(auth).hexdigest().encode()),
+            ):
+                info = tarfile.TarInfo(entry)
+                info.mode = 0o600
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+
+    subprocess.run(
+        [
+            "msb", "exec", "--stream", name, "--", guest / "bash", "--noprofile", "--norc", "-e", "-c",
+            '''
+            source "$1"
+            umask 077
+            codex_home=$2
+            user_skills=$3
+            shift 3
+            mkdir -p -- "$codex_home" "${user_skills%/*}"
+            staging=$(mktemp -d "$codex_home/.msbx-import.XXXXXX")
+            trap 'rm -rf -- "$staging"' EXIT
+            tar -xzf - -C "$staging" --no-same-owner --no-same-permissions
+            for entry do
+                rm -rf -- "$codex_home/$entry"
+                if [ -e "$staging/$entry" ]; then
+                    mv -T -- "$staging/$entry" "$codex_home/$entry"
+                fi
+            done
+            rm -rf -- "$user_skills"
+            if [ -d "$staging/user-skills" ]; then
+                mv -T -- "$staging/user-skills" "$user_skills"
+            fi
+            if [ -f "$staging/auth.json" ] &&
+                { [ ! -f "$codex_home/auth.json" ] ||
+                  ! cmp -s "$staging/host-auth.sha256" "$codex_home/.msbx-host-auth.sha256"; }; then
+                mv -Tf -- "$staging/auth.json" "$codex_home/auth.json"
+                mv -Tf -- "$staging/host-auth.sha256" "$codex_home/.msbx-host-auth.sha256"
+            fi
+            ''',
+            "msbx-codex-profile", guest / "bashrc", GUEST_CODEX_HOME, GUEST_HOME / ".agents/skills", *context,
+        ],
+        input=payload.getvalue(),
+        check=True,
+    )
 
 
 def prepare_guest_image(flake, system, locks):
@@ -257,7 +326,7 @@ def prepare_guest_package(flake, system, package, profile):
             text=True,
         ).strip()
     except subprocess.CalledProcessError:
-        print(f"agent: failed to realize {package} for {system}", file=sys.stderr)
+        print(f"msbx: failed to realize {package} for {system}", file=sys.stderr)
         raise
     return Path(output)
 
@@ -272,7 +341,7 @@ def start_nix_bridge(name, nix, socat):
         result = subprocess.run(probe, capture_output=True, text=True, timeout=5)
         if result.returncode == 0:
             if json.loads(result.stdout).get("trusted") is not False:
-                sys.exit("agent: guest Nix daemon access must be untrusted")
+                sys.exit("msbx: guest Nix daemon access must be untrusted")
             return
         if attempt == 0:
             subprocess.run(
@@ -286,7 +355,7 @@ def start_nix_bridge(name, nix, socat):
             )
         else:
             time.sleep(0.1)
-    sys.exit(f"agent: guest could not reach the host Nix daemon\n{result.stderr.strip()}")
+    sys.exit(f"msbx: guest could not reach the host Nix daemon\n{result.stderr.strip()}")
 
 
 def main():
@@ -323,16 +392,17 @@ def main():
         check_host_nix_trust()
         cache = state_home / "agent" / "direnv" / name
         if ":" in str(cache) or cache.is_relative_to(project):
-            sys.exit("agent: direnv state must be outside the project and cannot contain a colon")
+            sys.exit("msbx: direnv state must be outside the project and cannot contain a colon")
         flake_mounts = external_flake_mounts(project, cache)
         cache.mkdir(mode=0o700, parents=True, exist_ok=True)
         guest = prepare_guest_package(
             guest_flake, guest_system, "agent-guest", state_home / "agent" / "guest-tools" / name
         )
-        if action == "pi":
-            pi = prepare_guest_package(
-                guest_flake, guest_system, "agent-pi", state_home / "agent" / "harnesses" / name / "pi"
-            ) / "bin/pi"
+        if action in ("codex", "pi"):
+            harness = prepare_guest_package(
+                guest_flake, guest_system, f"agent-{action}",
+                state_home / "agent" / "harnesses" / name / action,
+            ) / "bin" / action
 
         if name not in names:
             image = prepare_guest_image(guest_flake, guest_system, locks)
@@ -360,6 +430,8 @@ def main():
             targets.update(target for _, target in flake_mounts)
             apply_nosuid_to_legacy_mounts(name, mounts, targets)
         start_nix_bridge(name, guest / "nix", guest / "socat")
+        if action == "codex":
+            sync_codex_profile(name, guest)
 
     bash = guest / "bash"
     guest_rc = guest / "bashrc"
@@ -376,11 +448,19 @@ def main():
     attach = ["msb", "exec", "--workdir", cwd, "--env", f"AGENT_DIRENV_CACHE={cache}"]
     if action == "pi":
         attach.extend(["--env", f"PI_CODING_AGENT_DIR={GUEST_HOME}/.local/state/agent/pi"])
-        command = ["direnv", "exec", ".", pi, *arguments] if has_envrc else [pi, *arguments]
         guest_command = [
             bash, "--noprofile", "--norc", "-c",
             'source "$1" || exit; shift; (umask 077; mkdir -p -- "$PI_CODING_AGENT_DIR") && exec "$@"',
-            "agent-pi", guest_rc, *command,
+            "agent-pi", guest_rc,
+            *(["direnv", "exec", "."] if has_envrc else []), harness, *arguments,
+        ]
+    elif action == "codex":
+        guest_command = [
+            bash, "--noprofile", "--norc", "-c", 'source "$1" || exit; shift; exec "$@"',
+            "msbx-codex", guest_rc,
+            *(["direnv", "exec", "."] if has_envrc else []),
+            "env", f"CODEX_HOME={GUEST_CODEX_HOME}", harness,
+            "-c", 'cli_auth_credentials_store="file"', *arguments,
         ]
     else:
         guest_command = [
@@ -398,4 +478,4 @@ if __name__ == "__main__":
     except subprocess.CalledProcessError as error:
         sys.exit(error.returncode if error.returncode > 0 else 128 - error.returncode)
     except (OSError, subprocess.TimeoutExpired) as error:
-        sys.exit(f"agent: {error}")
+        sys.exit(f"msbx: {error}")

@@ -10,7 +10,7 @@
   lib,
 }:
 writeShellApplication {
-  name = "agent";
+  name = "msbx";
   runtimeInputs = [
     git
     coreutils

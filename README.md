@@ -40,4 +40,4 @@ On MacOS, if using Zscaler:
 
 ## Agent sandboxes
 
-See the [implementation spec](docs/agent-sandbox.md) for the launcher and rollout criteria.
+`msbx` wraps Microsandbox's `msb` command to manage a shared VM for each project. See the [implementation spec](docs/agent-sandbox.md) for usage and rollout criteria.

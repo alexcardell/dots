@@ -96,7 +96,7 @@
         (final: prev: {
           llm-agents = llm-agents.packages.${system};
           microsandbox = final.callPackage ./nixos/pkgs/microsandbox { };
-          agent = final.callPackage ./nixos/pkgs/agent {
+          msbx = final.callPackage ./nixos/pkgs/agent {
             guestFlake = self.outPath;
           };
           pangolin-client = final.callPackage ./nixos/pkgs/pangolin-client { };
@@ -201,7 +201,7 @@
           pkgs = nixpkgs.legacyPackages.${system};
         in
         {
-          agent = pkgs.callPackage ./nixos/pkgs/agent {
+          msbx = pkgs.callPackage ./nixos/pkgs/agent {
             microsandbox = pkgs.callPackage ./nixos/pkgs/microsandbox { };
             guestFlake = self.outPath;
           };
@@ -209,6 +209,7 @@
         // nixpkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
           agent-guest = import ./nixos/pkgs/agent/guest.nix { inherit pkgs; };
           agent-image = import ./nixos/pkgs/agent/image.nix { inherit pkgs; };
+          agent-codex = llm-agents.packages.${system}.codex;
           agent-pi = llm-agents.packages.${system}.pi;
           pangolin-client = pkgs.callPackage ./nixos/pkgs/pangolin-client { };
         }

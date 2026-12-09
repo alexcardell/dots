@@ -98,7 +98,7 @@ function () {
 
   _ZSH_PROMPT_SANDBOX=
   if [[ "${AGENT_SANDBOX:-}" == 1 ]]; then
-    _ZSH_PROMPT_SANDBOX="%B%F{white}${IT}sbx${it}%f%b "
+    _ZSH_PROMPT_SANDBOX="%B%F{white}${IT}msbx${it}%f%b "
   fi
 
   if [ -n "${SSH_CONNECTION}" -a -z "${TMUX}" ]; then
