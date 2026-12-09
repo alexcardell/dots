@@ -32,7 +32,7 @@ To accept this iteration, concurrently open two host panes with `msbx shell` and
 
 Run `msbx shell` to open Zsh with the shared dotfiles prompt, vi-mode bindings, and fzf widgets. History and completion caches live under `/root/.agent-shell` on the VM disk.
 
-Run `direnv allow` inside the guest to approve the checkout's `.envrc`. Zsh uses native nix-direnv and checks for changes at the prompt. `direnv exec . <command>` loads the environment for a non-interactive command. For a checkout with a flake and no `.envrc`, the launcher evaluates the dev environment in Bash before starting Zsh.
+Run `direnv allow` inside the guest to approve the checkout's `.envrc`. Zsh uses native nix-direnv and checks for changes at the prompt. `direnv exec . <command>` loads the environment for a non-interactive command. Without an `.envrc`, the launcher activates the flake's default dev shell for the guest Linux architecture if one exists. Projects without that output start with the guest's base tools.
 
 The guest Nix client connects to the host daemon over vsock as an untrusted client. The host daemon realizes missing paths. The system build installs a native host launcher. Each `msbx shell` realizes and roots the Linux `agent-guest` package from the launcher's pinned dots flake. It supplies Bash, Git, Nix, direnv, nix-direnv, and other shared command-line tools through the mounted store. Run `nix run /path/to/dots#msbx -- shell` after changing the shared tool list in that checkout to pick up the changes in a new shell on the running VM. Project flakes continue to supply their project-specific tools.
 

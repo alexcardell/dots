@@ -5,7 +5,6 @@ import io
 import json
 import os
 from pathlib import Path
-import platform
 import shlex
 import subprocess
 import sys
@@ -196,10 +195,20 @@ def mount_and_reboot(name, names, sandboxfile, arguments):
     print(f"Mounted {path}. Reconnect with msbx shell. Recovery checkpoint: {group}:before-mount")
 
 
-def prepare_dev_shell(worktree, profiles):
-    architecture = platform.machine()
-    if architecture == "arm64":
-        architecture = "aarch64"
+def prepare_dev_shell(worktree, profiles, guest_system):
+    output = f"devShells.{guest_system}.default"
+    # .#. selects the flake's root outputs, even when devShells is absent.
+    has_default = subprocess.check_output(
+        [
+            "nix", "eval", "--no-write-lock-file", "--json", ".#.",
+            "--apply", f"outputs: outputs ? {output}",
+        ],
+        cwd=worktree,
+        text=True,
+    )
+    if not json.loads(has_default):
+        return None
+
     profiles.mkdir(mode=0o700, parents=True, exist_ok=True)
     checkout = hashlib.sha256(os.fsencode(worktree)).hexdigest()
     profile = profiles / checkout
@@ -207,7 +216,7 @@ def prepare_dev_shell(worktree, profiles):
     return subprocess.check_output(
         [
             "nix", "print-dev-env", "--no-write-lock-file", "--profile", str(profile),
-            f".#devShells.{architecture}-linux.default",
+            f".#.{output}",
         ],
         cwd=worktree,
         text=True,
@@ -387,7 +396,7 @@ def main():
         )
         dev_shell = None
         if not has_envrc and (Path(worktree) / "flake.nix").is_file():
-            dev_shell = prepare_dev_shell(worktree, state_home / "agent" / "profiles" / name)
+            dev_shell = prepare_dev_shell(worktree, state_home / "agent" / "profiles" / name, guest_system)
 
         check_host_nix_trust()
         cache = state_home / "agent" / "direnv" / name
