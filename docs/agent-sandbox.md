@@ -14,6 +14,8 @@ The JSON describes the proposed VM name, writable project root, checkout, workin
 
 Acceptance requires the same VM name and distinct checkout paths from the root and a nested worktree. A standalone directory resolves to the same VM through a symlink. Each device must reject harnesses outside its profile.
 
+Run `msbx show` from the project to print its running VM's name. If the project has no running VM, it exits with status 1. It leaves the VM's state unchanged.
+
 ## 2. Boot and attach
 
 Run `nix run /path/to/dots#msbx -- shell` from a standalone directory, Git checkout, or nested worktree. The launcher uses the pinned Microsandbox package with the local backend. It locks creation and startup per project, then attaches each pane at its own working directory. In another pane, run `nix run /path/to/dots#msbx -- stop` to stop the project VM and keep its state. Stopping the VM disconnects its attached panes.

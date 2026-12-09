@@ -2,7 +2,7 @@
 
 usage() {
   local harness
-  printf 'Usage: msbx shell | stop\n'
+  printf 'Usage: msbx shell | show | stop\n'
   printf '       msbx mount [--rw] DIRECTORY\n'
   # The Nix package defines the platform-specific harness list.
   # shellcheck disable=SC2154
@@ -16,7 +16,7 @@ usage() {
 action=${1:-}
 case "$action" in
   --help|-h) usage; exit 0 ;;
-  inspect|shell|stop|mount) shift ;;
+  inspect|shell|show|stop|mount) shift ;;
   codex|pi)
     if [[ " ${harnesses[*]} " != *" $action "* ]]; then usage >&2; exit 2; fi
     shift
@@ -31,7 +31,7 @@ if [[ "$action" == inspect ]]; then
     if [[ "$selected" == "$harness" ]]; then valid=true; break; fi
   done
   if [[ "$valid" == false ]]; then usage >&2; exit 2; fi
-elif [[ "$action" == shell || "$action" == stop ]] && (( $# )); then
+elif [[ "$action" == shell || "$action" == show || "$action" == stop ]] && (( $# )); then
   usage >&2
   exit 2
 fi

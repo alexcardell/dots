@@ -369,10 +369,16 @@ def start_nix_bridge(name, nix, socat):
 
 def main():
     action, name, project, worktree, cwd, config, guest_flake, guest_system, *arguments = sys.argv[1:]
+    os.environ["MSB_BACKEND"] = "local"
+    if action == "show":
+        if name not in msb("list", "--quiet", "--running").splitlines():
+            sys.exit("msbx: no running VM for this project")
+        print(name)
+        return
+
     state_home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state").resolve()
     locks = state_home / "agent" / "locks"
     locks.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.environ["MSB_BACKEND"] = "local"
 
     # The runtime and attached shells must never inherit the lock descriptor.
     with (locks / name).open("a") as lock:
