@@ -541,11 +541,19 @@ def main():
         )
         guest_rc = upload_shell_rc(name, rc)
     attach = ["msb", "exec", "--workdir", cwd, "--env", f"AGENT_DIRENV_CACHE={cache}"]
+    harness_setup = 'source "$1" || exit; shift; '
+    if has_envrc and action in ("codex", "copilot", "pi"):
+        harness_setup += '''
+        if direnv status --json | jq -e '(.state.foundRC.allowed // 0) != 0' >/dev/null; then
+            printf '%s\\n' 'msbx: open msbx shell from this checkout and run direnv allow inside the VM.' >&2
+            exit 1
+        fi
+        '''
     if action == "pi":
         attach.extend(["--env", f"PI_CODING_AGENT_DIR={GUEST_HOME}/.local/state/agent/pi"])
         guest_command = [
             bash, "--noprofile", "--norc", "-c",
-            'source "$1" || exit; shift; (umask 077; mkdir -p -- "$PI_CODING_AGENT_DIR") && exec "$@"',
+            harness_setup + '(umask 077; mkdir -p -- "$PI_CODING_AGENT_DIR") && exec "$@"',
             "agent-pi", guest_rc,
             *(["direnv", "exec", "."] if has_envrc else []), harness, *arguments,
         ]
@@ -558,7 +566,7 @@ def main():
         else:
             command = ["env", f"COPILOT_HOME={GUEST_HOME}/.copilot", harness]
         guest_command = [
-            bash, "--noprofile", "--norc", "-c", 'source "$1" || exit; shift; exec "$@"',
+            bash, "--noprofile", "--norc", "-c", harness_setup + 'exec "$@"',
             f"msbx-{action}", guest_rc,
             *(["direnv", "exec", "."] if has_envrc else []), *command, *arguments,
         ]
