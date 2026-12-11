@@ -12,7 +12,15 @@
     ../../modules/pangolin-client.nix
   ];
 
-  services.pangolin-client.enable = true;
+  services.pangolin-client = {
+    enable = true;
+    package = pkgs.pangolin-client.overrideAttrs (old: {
+      # WebKitGTK's DMA-BUF renderer paints the transparent tray margin grey on this NVIDIA X11 desktop.
+      preFixup = (old.preFixup or "") + ''
+        gappsWrapperArgs+=(--set-default WEBKIT_DISABLE_DMABUF_RENDERER 1)
+      '';
+    });
+  };
 
   nix.settings = {
     secret-key-files = [
