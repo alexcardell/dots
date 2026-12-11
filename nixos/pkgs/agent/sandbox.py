@@ -430,6 +430,9 @@ def start_nix_bridge(name, nix, socat):
 
 def main():
     action, name, project, worktree, cwd, config, guest_flake, guest_system, *arguments = sys.argv[1:]
+    nix_build = action == "codex" and arguments[:1] == ["--nix-build"]
+    if nix_build:
+        arguments.pop(0)
     os.environ["MSB_BACKEND"] = "local"
     if action == "show":
         if name not in msb("list", "--quiet", "--running").splitlines():
@@ -559,10 +562,20 @@ def main():
         ]
     elif action in ("codex", "copilot"):
         if action == "codex":
-            command = [
-                "env", f"CODEX_HOME={GUEST_CODEX_HOME}", harness,
+            command = ["env", f"CODEX_HOME={GUEST_CODEX_HOME}"]
+            if nix_build:
+                command.append("AGENT_NIX_CACHE=/tmp/agent-nix-cache")
+            command.extend([
+                harness,
                 "-c", 'cli_auth_credentials_store="file"',
-            ]
+                "-c", "allow_login_shell=false",
+            ])
+            if nix_build:
+                # The Linux command sandbox blocks the Nix socket with networking disabled.
+                command.extend([
+                    "-c", 'sandbox_mode="workspace-write"',
+                    "-c", "sandbox_workspace_write.network_access=true",
+                ])
         else:
             command = ["env", f"COPILOT_HOME={GUEST_HOME}/.copilot", harness]
         guest_command = [

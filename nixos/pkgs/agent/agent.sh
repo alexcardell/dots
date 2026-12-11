@@ -9,7 +9,8 @@ usage() {
   printf '       msbx inspect [%s]\n' "$(IFS='|'; echo "${harnesses[*]}")"
   for harness in "${harnesses[@]}"; do
     case "$harness" in
-      codex|copilot|pi) printf '       msbx %s [ARGS...]\n' "$harness" ;;
+      codex) printf '       msbx codex [--nix-build] [ARGS...]\n' ;;
+      copilot|pi) printf '       msbx %s [ARGS...]\n' "$harness" ;;
     esac
   done
 }

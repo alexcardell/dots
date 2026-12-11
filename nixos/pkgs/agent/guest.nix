@@ -2,8 +2,12 @@
 let
   interactiveShell = pkgs.callPackage ../interactive-shell { };
   guestNix = pkgs.writeShellScriptBin "nix" ''
-    nix=${pkgs.nixVersions.stable}/bin/nix
+    nix=(${pkgs.nixVersions.stable}/bin/nix --extra-experimental-features "nix-command flakes")
     export NIX_REMOTE=unix:///tmp/agent-nix.sock
+    if [[ -n "''${AGENT_NIX_CACHE:-}" ]]; then
+      (umask 077; ${pkgs.coreutils}/bin/mkdir -p -- "$AGENT_NIX_CACHE") || exit
+      export XDG_CACHE_HOME="$AGENT_NIX_CACHE"
+    fi
 
     profile=
     print_env=false
@@ -22,16 +26,16 @@ let
     done
     if [[ "$print_env" == true && -n "''${AGENT_DIRENV_CACHE:-}" &&
           "$profile" == "$AGENT_DIRENV_CACHE"/layouts/*/flake-tmp-profile.* ]]; then
-      script=$("$nix" "''${args[@]}") || exit
+      script=$("''${nix[@]}" "''${args[@]}") || exit
       target=$(${pkgs.coreutils}/bin/readlink -f -- "$profile") || exit
       roots="$AGENT_DIRENV_CACHE/generations"
       ${pkgs.coreutils}/bin/mkdir -p -- "$roots" || exit
       # Register the new generation while nix-direnv's temporary profile still roots it.
-      "$nix" --extra-experimental-features nix-command build \
+      "''${nix[@]}" build \
         --out-link "$roots/''${target##*/}" "$target" >&2 || exit
       printf '%s\n' "$script"
     else
-      exec "$nix" "''${args[@]}"
+      exec "''${nix[@]}" "''${args[@]}"
     fi
   '';
   direnvrc = pkgs.writeText "agent-direnvrc" ''
