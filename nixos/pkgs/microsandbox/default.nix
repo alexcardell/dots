@@ -7,24 +7,25 @@
   libcap_ng,
 }:
 let
+  version = "0.8.5";
   sources = {
     x86_64-linux = {
-      url = "https://github.com/superradcompany/microsandbox/releases/download/v0.8.3/microsandbox-linux-x86_64.tar.gz";
-      hash = "sha256-quK+xkiJDuiieP4GCYHCstrTEzAlKYYLDZJOxIet0S0=";
+      url = "https://github.com/superradcompany/microsandbox/releases/download/v${version}/microsandbox-linux-x86_64.tar.gz";
+      hash = "sha256-LBFIzcItFYoS6CX6WX3aQyNMzlDYYTTtH21qsj9jCis=";
     };
     aarch64-linux = {
-      url = "https://github.com/superradcompany/microsandbox/releases/download/v0.8.3/microsandbox-linux-aarch64.tar.gz";
-      hash = "sha256-YzGynmE7OBthjXlp4kvT/MPRN+uvL5WwKdOLl+8wJ7k=";
+      url = "https://github.com/superradcompany/microsandbox/releases/download/v${version}/microsandbox-linux-aarch64.tar.gz";
+      hash = "sha256-7NruQXaJjCJ3B2nTRq2HEOubC2iv1kPfG9aimxzqKB0=";
     };
     aarch64-darwin = {
-      url = "https://github.com/superradcompany/microsandbox/releases/download/v0.8.3/microsandbox-darwin-aarch64.tar.gz";
-      hash = "sha256-ed/vedmTPwKYlruWGi6o9Yf1MV49QNx0NDXYUHoE2TA=";
+      url = "https://github.com/superradcompany/microsandbox/releases/download/v${version}/microsandbox-darwin-aarch64.tar.gz";
+      hash = "sha256-XcBkQWLqh5P55uN8UWIxXXtyfwrb9AGRR/dzTRkf2+k=";
     };
   };
 in
 stdenv.mkDerivation {
   pname = "microsandbox";
-  version = "0.8.3";
+  inherit version;
   src = fetchurl (
     sources.${stdenv.hostPlatform.system}
       or (throw "microsandbox: unsupported platform ${stdenv.hostPlatform.system}")
