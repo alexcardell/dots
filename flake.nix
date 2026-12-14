@@ -100,6 +100,7 @@
             guestFlake = self.outPath;
           };
           pangolin-client = final.callPackage ./nixos/pkgs/pangolin-client { };
+          strata = final.callPackage ./nixos/pkgs/strata { };
         })
         overlay-lspmux
         # neovim-nightly-overlay.overlays.default
@@ -222,6 +223,9 @@
           '';
           agent-pi = llm-agents.packages.${system}.pi;
           pangolin-client = pkgs.callPackage ./nixos/pkgs/pangolin-client { };
+        }
+        // nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
+          strata = pkgs.callPackage ./nixos/pkgs/strata { };
         }
       );
 
