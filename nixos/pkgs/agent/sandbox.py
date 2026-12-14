@@ -63,6 +63,17 @@ def inspect_sandbox(name):
     return info.get("active_config") or info["config"]
 
 
+def label_args(labels):
+    return [arg for key, value in labels.items() for arg in ("--label", f"{key}={value}")]
+
+
+def ensure_labels(name, config, labels):
+    current = config.get("labels", {})
+    updates = {key: value for key, value in labels.items() if current.get(key) != value}
+    if updates:
+        subprocess.run(["msb", "modify", name, *label_args(updates)], check=True, stdout=sys.stderr)
+
+
 def configured_secrets(config):
     return {secret["env_var"]: secret for secret in config.get("network", {}).get("secrets", {}).get("secrets", [])}
 
@@ -179,7 +190,7 @@ def check_host_nix_trust():
         sys.exit("msbx: use an unprivileged account for the host Nix daemon bridge")
 
 
-def mount_and_reboot(name, names, sandboxfile, arguments):
+def mount_and_reboot(name, names, sandboxfile, labels, arguments):
     parser = argparse.ArgumentParser(prog="msbx mount", description="Mount a directory and reboot the project VM.")
     parser.add_argument("--rw", action="store_true", help="allow guest writes to the directory")
     parser.add_argument("directory", type=Path)
@@ -205,6 +216,7 @@ def mount_and_reboot(name, names, sandboxfile, arguments):
         if target == path and mount.get("host") == str(path):
             if options.rw and mount["options"]["readonly"]:
                 sys.exit(f"msbx: {path} is already mounted read-only")
+            ensure_labels(name, config, labels)
             print(f"{name} already mounts {path}")
             return
         if path.is_relative_to(target) or target.is_relative_to(path):
@@ -241,6 +253,7 @@ def mount_and_reboot(name, names, sandboxfile, arguments):
                     "msb", "create", "--file", sandboxfile,
                     "--from-snapshot", group, "--checkpoint", "before-mount",
                     "--replace", "--name", name, "--workdir", config["runtime"]["workdir"],
+                    *label_args(config.get("labels", {}) | labels),
                     "--cpus", str(resources["cpus"]), "--max-cpus", str(resources["max_cpus"]),
                     "--memory", f"{resources['memory_mib']}M",
                     "--max-memory", f"{resources['max_memory_mib']}M",
@@ -448,8 +461,9 @@ def main():
     with (locks / name).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         names = msb("list", "--quiet").splitlines()
+        labels = {"msbx": "true", "project": project}
         if action == "mount":
-            mount_and_reboot(name, names, config, arguments)
+            mount_and_reboot(name, names, config, labels, arguments)
             return
         if action == "stop":
             if name in msb("list", "--quiet", "--running").splitlines():
@@ -494,6 +508,7 @@ def main():
                 subprocess.run(
                     [
                         "msb", "create", "--file", config, "--pull", "never", "--name", name,
+                        *label_args(labels),
                         "--mount-dir", f"{project}:{project}:rw,nosuid",
                         # Preserve real symlinks so the host daemon can follow GC roots.
                         "--mount-dir", f"{cache}:{cache}:rw,nosuid,stat-virt=off",
@@ -516,6 +531,7 @@ def main():
                 sys.exit("msbx: protected Copilot auth requires a new project VM")
             if github_auth and not has_github_secret and running:
                 sys.exit("msbx: stop the project VM before enabling protected GitHub auth")
+            ensure_labels(name, vm_config, labels)
             if not running:
                 boot_env = secret_environment(github_auth or has_github_secret, has_copilot_secret)
                 if github_auth and not has_github_secret:
