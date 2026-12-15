@@ -2,17 +2,19 @@
 
 usage() {
   local harness
-  printf 'Usage: msbx shell | show | stop\n'
-  printf '       msbx mount [--rw] DIRECTORY\n'
+  printf 'Usage: msbx shell [--file PATH]...\n'
+  printf '       msbx show | stop\n'
+  printf '       msbx mount [--file PATH]... [--rw] DIRECTORY\n'
   # The Nix package defines the platform-specific harness list.
   # shellcheck disable=SC2154
   printf '       msbx inspect [%s]\n' "$(IFS='|'; echo "${harnesses[*]}")"
   for harness in "${harnesses[@]}"; do
     case "$harness" in
-      codex) printf '       msbx codex [--nix-build] [ARGS...]\n' ;;
-      copilot|pi) printf '       msbx %s [ARGS...]\n' "$harness" ;;
+      codex) printf '       msbx codex [--file PATH]... [--nix-build] [ARGS...]\n' ;;
+      copilot|pi) printf '       msbx %s [--file PATH]... [ARGS...]\n' "$harness" ;;
     esac
   done
+  printf '\n--conf is an alias for --file. Repeat to layer configurations.\n'
 }
 action=${1:-}
 case "$action" in
@@ -32,7 +34,7 @@ if [[ "$action" == inspect ]]; then
     if [[ "$selected" == "$harness" ]]; then valid=true; break; fi
   done
   if [[ "$valid" == false ]]; then usage >&2; exit 2; fi
-elif [[ "$action" == shell || "$action" == show || "$action" == stop ]] && (( $# )); then
+elif [[ "$action" == show || "$action" == stop ]] && (( $# )); then
   usage >&2
   exit 2
 fi

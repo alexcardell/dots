@@ -67,6 +67,41 @@ def label_args(labels):
     return [arg for key, value in labels.items() for arg in ("--label", f"{key}={value}")]
 
 
+def sandbox_config_args(project, bundled_config, files):
+    candidates = [project / name for name in ("sandbox.yaml", "sandbox.yml", "Sandboxfile")]
+    defaults = [path for path in candidates if path.is_file()]
+    if len(defaults) > 1:
+        found = ", ".join(path.name for path in defaults)
+        print(
+            f"msbx: warning: found {found} in {project}. Only {defaults[0].name} is used by default. "
+            "Layer additional configs with --file (or --conf).",
+            file=sys.stderr,
+        )
+    return [arg for path in [bundled_config, *defaults[:1], *files] for arg in ("--file", str(path))]
+
+
+def parse_launch_options(action, arguments):
+    parser = argparse.ArgumentParser(prog=f"msbx {action}", add_help=action == "shell", allow_abbrev=False)
+    parser.add_argument("--file", "--conf", action="append", default=[], metavar="PATH")
+    if action == "shell":
+        return parser.parse_args(arguments).file, False, []
+    if action == "codex":
+        parser.add_argument("--nix-build", action="store_true")
+
+    # Parse only the leading launcher flags. Everything after them goes to the harness.
+    end = 0
+    while end < len(arguments):
+        flag, equals, _ = arguments[end].partition("=")
+        if flag in ("--file", "--conf"):
+            end += 1 if equals else 2
+        elif action == "codex" and arguments[end] == "--nix-build":
+            end += 1
+        else:
+            break
+    options = parser.parse_args(arguments[:end])
+    return options.file, getattr(options, "nix_build", False), arguments[end:]
+
+
 def ensure_labels(name, config, labels):
     current = config.get("labels", {})
     updates = {key: value for key, value in labels.items() if current.get(key) != value}
@@ -190,11 +225,17 @@ def check_host_nix_trust():
         sys.exit("msbx: use an unprivileged account for the host Nix daemon bridge")
 
 
-def mount_and_reboot(name, names, sandboxfile, labels, arguments):
-    parser = argparse.ArgumentParser(prog="msbx mount", description="Mount a directory and reboot the project VM.")
+def parse_mount_options(arguments):
+    parser = argparse.ArgumentParser(
+        prog="msbx mount", description="Mount a directory and reboot the project VM.", allow_abbrev=False,
+    )
+    parser.add_argument("--file", "--conf", action="append", default=[], metavar="PATH")
     parser.add_argument("--rw", action="store_true", help="allow guest writes to the directory")
     parser.add_argument("directory", type=Path)
-    options = parser.parse_args(arguments)
+    return parser.parse_args(arguments)
+
+
+def mount_and_reboot(name, names, project, bundled_config, labels, options):
     path = options.directory.expanduser().resolve(strict=True)
     reserved = ("/.msb", "/bin", "/dev", "/etc", "/lib", "/nix", "/proc", "/root", "/run", "/sys", "/usr")
     if (
@@ -209,6 +250,7 @@ def mount_and_reboot(name, names, sandboxfile, labels, arguments):
     if name not in names:
         sys.exit(f"msbx: {name} does not exist. Start it with msbx shell first.")
 
+    config_args = sandbox_config_args(project, bundled_config, options.file)
     config = inspect_sandbox(name)
     mounts = config["mounts"]
     for mount in mounts:
@@ -217,6 +259,8 @@ def mount_and_reboot(name, names, sandboxfile, labels, arguments):
             if options.rw and mount["options"]["readonly"]:
                 sys.exit(f"msbx: {path} is already mounted read-only")
             ensure_labels(name, config, labels)
+            if options.file:
+                print("msbx: config files apply when creating or restoring the VM.", file=sys.stderr)
             print(f"{name} already mounts {path}")
             return
         if path.is_relative_to(target) or target.is_relative_to(path):
@@ -250,7 +294,7 @@ def mount_and_reboot(name, names, sandboxfile, labels, arguments):
         with secret_create_args(github_auth, copilot_auth, copilot_placeholder) as secret_args:
             subprocess.run(
                 [
-                    "msb", "create", "--file", sandboxfile,
+                    "msb", "create", *config_args,
                     "--from-snapshot", group, "--checkpoint", "before-mount",
                     "--replace", "--name", name, "--workdir", config["runtime"]["workdir"],
                     *label_args(config.get("labels", {}) | labels),
@@ -442,10 +486,11 @@ def start_nix_bridge(name, nix, socat):
 
 
 def main():
-    action, name, project, worktree, cwd, config, guest_flake, guest_system, *arguments = sys.argv[1:]
-    nix_build = action == "codex" and arguments[:1] == ["--nix-build"]
-    if nix_build:
-        arguments.pop(0)
+    action, name, project, worktree, cwd, bundled_config, guest_flake, guest_system, *arguments = sys.argv[1:]
+    if action == "mount":
+        mount_options = parse_mount_options(arguments)
+    elif action not in ("show", "stop"):
+        files, nix_build, arguments = parse_launch_options(action, arguments)
     os.environ["MSB_BACKEND"] = "local"
     if action == "show":
         if name not in msb("list", "--quiet", "--running").splitlines():
@@ -463,13 +508,14 @@ def main():
         names = msb("list", "--quiet").splitlines()
         labels = {"msbx": "true", "project": project}
         if action == "mount":
-            mount_and_reboot(name, names, config, labels, arguments)
+            mount_and_reboot(name, names, Path(project), bundled_config, labels, mount_options)
             return
         if action == "stop":
             if name in msb("list", "--quiet", "--running").splitlines():
                 subprocess.run(["msb", "stop", name], check=True)
             return
 
+        config_args = sandbox_config_args(Path(project), bundled_config, files)
         # Keep direct flake activation for checkouts that have no .envrc.
         directory = Path(cwd)
         envrc_parents = (directory, *directory.parents)
@@ -507,7 +553,7 @@ def main():
             with secret_create_args(github_auth, copilot_auth) as secret_args:
                 subprocess.run(
                     [
-                        "msb", "create", "--file", config, "--pull", "never", "--name", name,
+                        "msb", "create", *config_args, "--pull", "never", "--name", name,
                         *label_args(labels),
                         "--mount-dir", f"{project}:{project}:rw,nosuid",
                         # Preserve real symlinks so the host daemon can follow GC roots.
@@ -520,6 +566,8 @@ def main():
                     check=True,
                 )
         else:
+            if files:
+                print("msbx: config files apply when creating or restoring the VM.", file=sys.stderr)
             vm_config = inspect_sandbox(name)
             mounts = vm_config["mounts"]
             check_existing_flake_mounts(name, mounts, project, cache, flake_mounts)
