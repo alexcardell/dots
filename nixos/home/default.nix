@@ -54,6 +54,7 @@
       msbx
       nerd-fonts.sauce-code-pro
       nodejs_22
+      openssl
       pre-commit
       ripgrep
       sbt

@@ -62,6 +62,7 @@ let
       pkgs.yq-go
       pkgs.curl
       pkgs.openssh
+      pkgs.openssl
       pkgs.less
       pkgs.diffutils
       pkgs.patch
