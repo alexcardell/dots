@@ -74,6 +74,17 @@
 
       sharedOverlays = system: [
         (overlay-unstable system)
+        # TODO remove when nixos release supports neovim 0.13
+        (final: prev: {
+          # Home Manager uses this wrapper from the system package set even when
+          # its Neovim comes from unstable. Keep the wrapper and binary paired.
+          wrapNeovimUnstable =
+            neovim:
+            if neovim.outPath == final.unstable.neovim-unwrapped.outPath then
+              final.unstable.wrapNeovimUnstable neovim
+            else
+              prev.wrapNeovimUnstable neovim;
+        })
         (final: prev: {
           llm-agents = llm-agents.packages.${system};
           microsandbox = final.callPackage ./nixos/pkgs/microsandbox { };
