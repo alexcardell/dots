@@ -1,6 +1,48 @@
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   tmux-agent-sidebar = pkgs.callPackage ../../../home/tmux/plugins/tmux-agent-sidebar.nix { };
+  polybar = pkgs.polybar.override {
+    i3Support = true;
+    pulseSupport = true;
+  };
+  themeMode = pkgs.writeShellApplication {
+    name = "theme-mode";
+    runtimeInputs = [
+      pkgs.dconf
+      pkgs.systemd
+    ];
+    text = builtins.readFile ./scripts/theme-mode.sh;
+  };
+  startXsettingsd = pkgs.writeShellScript "start-xsettingsd" ''
+    config="${pkgs.writeText "dark-xsettingsd.conf" ''
+      Net/ThemeName "Orchis-Purple-Dark"
+    ''}"
+    if [[ "$(${themeMode}/bin/theme-mode current)" == light ]]; then
+      config="${pkgs.writeText "light-xsettingsd.conf" ''
+        Net/ThemeName "Orchis-Purple"
+      ''}"
+    fi
+    exec ${pkgs.xsettingsd}/bin/xsettingsd -c "$config"
+  '';
+  themedRofi = pkgs.symlinkJoin {
+    name = "themed-rofi";
+    paths = [ pkgs.rofi ];
+    postBuild = ''
+      rm "$out/bin/rofi"
+      cp ${pkgs.writeShellScript "rofi" ''
+        if [[ "$(${themeMode}/bin/theme-mode current)" == light ]]; then
+          theme="''${XDG_CONFIG_HOME:-$HOME/.config}/rofi/colors-light.rasi"
+          set -- -theme-str "@import \"$theme\"" "$@"
+        fi
+        exec ${pkgs.rofi}/bin/rofi "$@"
+      ''} "$out/bin/rofi"
+    '';
+  };
 in
 {
   imports = [ ./lspmux.nix ];
@@ -20,65 +62,49 @@ in
     }
   ];
 
-  home.packages =
-    with pkgs;
-    let
-      polybar' = polybar.override {
-        i3Support = true;
-        pulseSupport = true;
-      };
-      themeMode = pkgs.writeShellApplication {
-        name = "theme-mode";
-        runtimeInputs = [ pkgs.dconf ];
-        text = builtins.readFile ./scripts/theme-mode.sh;
-      };
-    in
-    [
-      anki
-      brightnessctl
-      cava
-      dex
-      fastcompmgr
-      feh
-      flameshot
-      gparted
-      killall
-      llm-agents.codex
-      llm-agents.pi
-      llm-agents.pi-acp
-      networkmanagerapplet
-      orchis-theme
-      polybar'
-      rofi
-      sops
-      themeMode
-      themechanger
-      unstable.proton-vpn
-      unstable.proton-vpn-cli
-      unstable.qbittorrent
-      unstable.veracrypt
-      unzip
-      uv
-      wireguard-tools
-      xclip
-    ];
+  home.packages = with pkgs; [
+    anki
+    brightnessctl
+    cava
+    dex
+    fastcompmgr
+    feh
+    flameshot
+    gparted
+    killall
+    llm-agents.codex
+    llm-agents.pi
+    llm-agents.pi-acp
+    networkmanagerapplet
+    orchis-theme
+    polybar
+    themedRofi
+    sops
+    themeMode
+    themechanger
+    unstable.proton-vpn
+    unstable.proton-vpn-cli
+    unstable.qbittorrent
+    unstable.veracrypt
+    unzip
+    uv
+    wireguard-tools
+    xclip
+  ];
 
   programs.firefox.enable = true;
   programs.firefox.configPath = ".mozilla/firefox";
 
   gtk = {
     enable = true;
-    theme = {
-      package = pkgs.orchis-theme;
-      name = "Orchis-Purple-Dark";
-    };
-    gtk4.theme = config.gtk.theme;
     font = {
       name = "Sans Regular";
       size = 16;
     };
-    colorScheme = "dark";
   };
+
+  services.xsettingsd.enable = true;
+  systemd.user.services.xsettingsd.Service.ExecStart = lib.mkForce "${startXsettingsd}";
 
   xdg.configFile."autostart/redshift-gtk.desktop".text = ''
     [Desktop Entry]
@@ -102,15 +128,42 @@ in
     recursive = true;
   };
 
+  systemd.user.services.polybar = {
+    Unit = {
+      Description = "Polybar";
+      PartOf = [ "graphical-session.target" ];
+      Wants = [ "polybar-theme.service" ];
+      After = [ "polybar-theme.service" ];
+    };
+    Service = {
+      Environment = "PATH=${config.home.profileDirectory}/bin:/run/current-system/sw/bin";
+      # Stop any bar left over from the old i3 launcher.
+      ExecStartPre = "-${polybar}/bin/polybar-msg cmd quit";
+      ExecStart = "${config.xdg.configHome}/polybar/launch.sh";
+      Restart = "on-failure";
+    };
+  };
+
+  systemd.user.services.polybar-theme = {
+    Unit = {
+      Description = "Watch desktop appearance for Polybar";
+      PartOf = [ "graphical-session.target" ];
+    };
+    Service = {
+      ExecStart = "${lib.getExe themeMode} watch-polybar";
+      Restart = "always";
+      RestartSec = 1;
+    };
+  };
+
   xdg.configFile.rofi = {
     source = ../../../home/rofi;
     recursive = true;
   };
 
-  xdg.configFile.vicinae = {
-    source = ../../../home/vicinae;
-    recursive = true;
-  };
+  xdg.configFile."vicinae/settings.json".source = ../../../home/vicinae/settings.json;
+  xdg.dataFile."vicinae/themes/base16-tomorrow.toml".source =
+    ../../../home/vicinae/themes/base16-tomorrow.toml;
 
   xdg.configFile."pi/web-search.json" = {
     source = ./pi/web-search.json;

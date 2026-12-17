@@ -6,20 +6,31 @@ light_theme='Orchis-Purple'
 dark_theme='Orchis-Purple-Dark'
 
 set_mode() {
+  local gtk_theme color_scheme
   case "$1" in
     light)
-      dconf write "$gtk_theme_key" "'$light_theme'"
-      dconf write "$color_scheme_key" "'prefer-light'"
+      gtk_theme=$light_theme
+      color_scheme=prefer-light
       ;;
     dark)
-      dconf write "$gtk_theme_key" "'$dark_theme'"
-      dconf write "$color_scheme_key" "'prefer-dark'"
+      gtk_theme=$dark_theme
+      color_scheme=prefer-dark
       ;;
     *)
       printf 'Unknown mode: %s\n' "$1" >&2
       exit 1
       ;;
   esac
+
+  dconf load /org/gnome/desktop/interface/ <<EOF
+[/]
+gtk-theme='$gtk_theme'
+color-scheme='$color_scheme'
+EOF
+
+  if [[ -n "${DISPLAY:-}" ]]; then
+    systemctl --user try-restart xsettingsd.service || true
+  fi
 }
 
 current_mode() {
@@ -28,6 +39,15 @@ current_mode() {
     "'prefer-light'") printf 'light\n' ;;
     *) printf 'unknown\n' ;;
   esac
+}
+
+watch_polybar() {
+  # dconf emits the key followed by its new value.
+  dconf watch "$color_scheme_key" | while IFS= read -r line; do
+    if [[ "$line" == "$color_scheme_key" ]]; then
+      systemctl --user try-restart polybar.service || continue
+    fi
+  done
 }
 
 case "${1:-toggle}" in
@@ -45,8 +65,14 @@ case "${1:-toggle}" in
     printf 'mode=%s\n' "$(current_mode)"
     printf 'gtk-theme=%s\n' "$(dconf read "$gtk_theme_key" 2>/dev/null || printf 'unset')"
     ;;
+  current)
+    current_mode
+    ;;
+  watch-polybar)
+    watch_polybar
+    ;;
   *)
-    printf 'Usage: theme-mode [light|dark|toggle|status]\n' >&2
+    printf 'Usage: theme-mode [light|dark|toggle|status|current|watch-polybar]\n' >&2
     exit 1
     ;;
 esac

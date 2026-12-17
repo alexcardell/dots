@@ -35,15 +35,10 @@ M.setup = function()
 
   require('dapui').setup()
 
-  local colours = require('alex/components/colours').colours
-
-  vim.api.nvim_set_hl(0, 'CustomDapBreakpoint', { fg = colours.red })
-  vim.api.nvim_set_hl(0, 'CustomDapBreakpointRejected', { fg = colours.orange })
-
-  vim.fn.sign_define('DapBreakpoint', { text = '', texthl = 'CustomDapBreakpoint' })
-  vim.fn.sign_define('DapBreakpointCondition', { text = '', texthl = 'CustomDapBreakpoint' })
-  vim.fn.sign_define('DapLogPoint', { text = '', texthl = 'CustomDapBreakpoint' })
-  vim.fn.sign_define('DapBreakpointUnsupported', { text = '', texthl = 'CustomDapBreakpointRejected' })
+  vim.fn.sign_define('DapBreakpoint', { text = '', texthl = 'DiagnosticError' })
+  vim.fn.sign_define('DapBreakpointCondition', { text = '', texthl = 'DiagnosticError' })
+  vim.fn.sign_define('DapLogPoint', { text = '', texthl = 'DiagnosticError' })
+  vim.fn.sign_define('DapBreakpointUnsupported', { text = '', texthl = 'Number' })
   vim.fn.sign_define('DapBreakpointStopped', { text = '', texthl = 'Comment' })
 end
 

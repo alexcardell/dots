@@ -1,0 +1,22 @@
+[meta]
+name = "Base16 Tomorrow"
+variant = "light"
+inherits = "vicinae-light"
+
+[colors.core]
+background = "#ffffff"
+foreground = "#4d4d4c"
+secondary_background = "#e0e0e0"
+border = "#d6d6d6"
+accent = "#4271ae"
+accent_foreground = "#ffffff"
+
+[colors.accents]
+blue = "#4271ae"
+green = "#718c00"
+magenta = "#8959a8"
+orange = "#f5871f"
+red = "#c82829"
+yellow = "#eab700"
+cyan = "#3e999f"
+purple = "#8959a8"

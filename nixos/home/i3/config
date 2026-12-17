@@ -22,6 +22,7 @@ font pango:monospace 18
 # Start XDG autostart .desktop files using dex. See also
 # https://wiki.archlinux.org/index.php/XDG_Autostart
 exec --no-startup-id dex --autostart --environment i3
+exec --no-startup-id sh -c 'systemctl --user import-environment DISPLAY XAUTHORITY && systemctl --user start xsettingsd.service'
 
 # The combination of xss-lock, nm-applet and pactl is a popular choice, so
 # they are included here as an example. Modify as you see fit.
@@ -221,7 +222,7 @@ for_window [title="^System Logout$"] floating enable, border none
 # by focus_on_window_activation above when they self-activate.
 for_window [class="steam_app_[0-9]+"] move to workspace $ws10, focus
 
-exec_always --no-startup-id ~/.config/polybar/launch.sh
+exec_always --no-startup-id sh -c 'systemctl --user import-environment DISPLAY XAUTHORITY && systemctl --user restart polybar.service'
 exec_always --no-startup-id feh --bg-fill ~/dots/media/BLACK_VII_desktop-3.jpg
 # Start the tray bridge before Vicinae can claim the watcher. Other hosts can
 # use this config without snixembed. Run once per login to avoid duplicate bridges.

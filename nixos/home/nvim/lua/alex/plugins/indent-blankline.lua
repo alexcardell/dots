@@ -1,11 +1,6 @@
 local M = {}
 
 M.setup = function()
-  local colours = require('alex/components/colours').colours
-
-  local fg = colours.base02
-
-
   require('ibl').setup({
     indent = {
       char = '│',

@@ -1,6 +1,6 @@
 local M = {}
 
-M.setup = function()
+local function theme()
   local colors = {
     blue   = '#80a0ff',
     cyan   = '#79dac8',
@@ -12,7 +12,22 @@ M.setup = function()
     grey2  = '#969896',
   }
 
-  local bubbles_theme = {
+  local light = vim.g.colors_name == 'base16-tomorrow'
+  if light then
+    local palette = require('base16-colorscheme').colors
+    colors = {
+      blue = palette.base0D,
+      cyan = palette.base0C,
+      black = palette.base00,
+      white = palette.base05,
+      red = palette.base08,
+      violet = palette.base0E,
+      grey = palette.base01,
+      grey2 = palette.base05,
+    }
+  end
+
+  return {
     normal = {
       a = { fg = colors.grey, bg = colors.white },
       b = { fg = colors.white, bg = colors.grey },
@@ -26,12 +41,14 @@ M.setup = function()
     command = { a = { fg = colors.black, bg = colors.violet } },
 
     inactive = {
-      a = { fg = colors.black, bg = colors.grey },
-      b = { fg = colors.black, bg = colors.grey },
+      a = { fg = light and colors.white or colors.black, bg = colors.grey },
+      b = { fg = light and colors.white or colors.black, bg = colors.grey },
       c = { fg = colors.grey2, bg = colors.grey },
     },
   }
+end
 
+M.setup = function()
   local gitsigns_diff_source = function()
     local gitsigns = vim.b.gitsigns_status_dict
     if gitsigns then
@@ -56,7 +73,7 @@ M.setup = function()
 
   require('lualine').setup({
     options = {
-      theme = bubbles_theme,
+      theme = theme,
       component_separators = '|',
       section_separators = { left = '', right = '' },
       disabled_filetypes = {

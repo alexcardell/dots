@@ -1,5 +1,10 @@
 {
    "$schema": "https://vicinae.com/schemas/config.json",
+   "theme": {
+      "light": {
+         "name": "base16-tomorrow"
+      }
+   },
    "global_shortcuts": {
       "toggle": "super+SPACE"
    }

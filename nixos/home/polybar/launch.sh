@@ -1,11 +1,10 @@
 #!/usr/bin/env sh
+set -eu
 
-# killall -q polybar
-polybar-msg cmd quit
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/polybar"
+if [ "$(theme-mode current)" = light ]; then
+  # shellcheck source=colors-light.sh
+  . "$config_dir/colors-light.sh"
+fi
 
-echo "---" | tee -a /tmp/polybar1.log /tmp/polybar2.log
-polybar --config=~/.config/polybar/config.ini mybar \
-  2>&1 | tee -a /tmp/polybar1.log & disown
-# polybar bar2 2>&1 | tee -a /tmp/polybar2.log & disown
-
-echo "Bars launched..."
+exec polybar --config="$config_dir/config.ini" mybar

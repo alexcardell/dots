@@ -38,8 +38,6 @@ local dark_mode = {
   base0F = colours.brown
 }
 
-M.colours = colours
-
 local base16_config = {
   telescope = false,
   indentblankline = false,
@@ -50,46 +48,47 @@ local base16_config = {
   dapui = false,
 }
 
-local setup_base16 = function()
-  require('base16-colorscheme').with_config(base16_config)
-end
-
-local set_dark_mode = function()
-  vim.cmd('hi clear')
-  vim.api.nvim_set_option_value("background", "dark", {})
-  require('base16-colorscheme').with_config(base16_config)
-  vim.cmd("colorscheme base16-tomorrow-night")
-end
-
-local set_extra_dark_mode = function()
-  vim.cmd('hi clear')
-  vim.api.nvim_set_option_value("background", "dark", {})
+M.apply_dark_palette = function()
   require('base16-colorscheme').setup(dark_mode, base16_config)
 end
 
-local set_light_mode = function()
-  vim.cmd('hi clear')
-  vim.api.nvim_set_option_value("background", "light", {})
-  require('base16-colorscheme').with_config(base16_config)
-  vim.cmd("colorscheme base16-tomorrow")
+local function set_theme(background, scheme)
+  if vim.o.background == background and vim.g.colors_name == scheme then
+    return
+  end
+
+  -- Setting background can reload the previous scheme.
+  vim.g.colors_name = nil
+  vim.o.background = background
+  vim.cmd.colorscheme(scheme)
 end
 
-local setup_auto_dark_mode = function()
+local function follow_appearance()
+  if vim.uv.getuid() == 0 and not vim.env.SUDO_USER then
+    return
+  end
+
   require('auto-dark-mode').setup({
     update_interval = 2000,
-    set_dark_mode = set_extra_dark_mode,
-    set_light_mode = set_light_mode,
-    fallback = "dark"
+    fallback = "dark",
+    set_dark_mode = function()
+      set_theme("dark", "base16-tomorrow-black")
+    end,
+    set_light_mode = function()
+      set_theme("light", "base16-tomorrow")
+    end,
   })
 end
 
 M.setup = function()
-  -- setup_auto_dark_mode()
-  set_extra_dark_mode()
-end
+  require('base16-colorscheme').with_config(base16_config)
+  set_theme("dark", "base16-tomorrow-black")
 
-M.set_dark_mode = set_dark_mode
-M.set_light_mode = set_light_mode
-M.set_extra_dark_mode = set_extra_dark_mode
+  if #vim.api.nvim_list_uis() > 0 then
+    follow_appearance()
+  else
+    vim.api.nvim_create_autocmd('UIEnter', { once = true, callback = follow_appearance })
+  end
+end
 
 return M

@@ -13,21 +13,24 @@
 
     package = pkgs.unstable.neovim-unwrapped;
 
-    extraPackages = with pkgs.unstable; [
-      docker-compose-language-service
-      dockerfile-language-server
-      jdt-language-server
-      kotlin-language-server
-      ltex-ls-plus
-      lua-language-server
-      metals
-      nixd
-      postgres-language-server
-      rust-analyzer
-      terraform-ls
-      typescript-language-server
-      yaml-language-server
-    ];
+    extraPackages =
+      with pkgs.unstable;
+      [
+        docker-compose-language-service
+        dockerfile-language-server
+        jdt-language-server
+        kotlin-language-server
+        ltex-ls-plus
+        lua-language-server
+        metals
+        nixd
+        postgres-language-server
+        rust-analyzer
+        terraform-ls
+        typescript-language-server
+        yaml-language-server
+      ]
+      ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.dbus;
 
     # see xdg.configFile.nvim lua directory
     extraConfig = ''
@@ -58,6 +61,11 @@
               rev = "2b16a24c202892e61fca7df4d2d7c4c872a44165";
               hash = "sha256-xBpdk0D2LauLJoktw/vQfvic07NsKaBDeL8KAl4KE7s=";
             };
+            postPatch = ''
+              # Match Kitty's dark no-preference theme on Linux.
+              substituteInPlace lua/auto-dark-mode/interval.lua \
+                --replace-fail 'uint32 [02]' 'uint32 2'
+            '';
           };
           nvim-metals = pkgs.unstable.vimUtils.buildVimPlugin {
             pname = "nvim-metals";

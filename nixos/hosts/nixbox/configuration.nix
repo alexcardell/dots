@@ -240,7 +240,17 @@
 
   services.flatpak.enable = true;
 
-  programs.dconf.enable = true;
+  programs.dconf = {
+    enable = true;
+    profiles.user.databases = [
+      {
+        settings."org/gnome/desktop/interface" = {
+          gtk-theme = "Orchis-Purple-Dark";
+          color-scheme = "prefer-dark";
+        };
+      }
+    ];
+  };
 
   xdg.portal = {
     enable = true;
