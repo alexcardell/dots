@@ -82,8 +82,12 @@ M.setup = function()
 
   -- anything with standard empty configuration
   local standard_servers = {
+    'cssls',
     'docker_compose_language_service',
     'dockerls',
+    'eslint',
+    'html',
+    'jsonls',
     'nixd',
     'postgres_lsp',
     'rust_analyzer',

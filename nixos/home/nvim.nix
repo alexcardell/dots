@@ -28,6 +28,7 @@
         rust-analyzer
         terraform-ls
         typescript-language-server
+        vscode-langservers-extracted
         yaml-language-server
       ]
       ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.dbus;
