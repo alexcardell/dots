@@ -7,5 +7,16 @@
    },
    "global_shortcuts": {
       "toggle": "super+SPACE"
+   },
+   "providers": {
+      "clipboard": {
+         "entrypoints": {
+            "history": {
+               "preferences": {
+                  "defaultAction": "copy"
+               }
+            }
+         }
+      }
    }
 }

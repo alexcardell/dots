@@ -161,7 +161,15 @@ in
     recursive = true;
   };
 
-  xdg.configFile."vicinae/settings.json".source = ../../../home/vicinae/settings.json;
+  xdg.configFile."vicinae/defaults.json".source = ../../../home/vicinae/settings.json;
+  home.activation.initVicinaeSettings = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    settings=${lib.escapeShellArg "${config.xdg.configHome}/vicinae/settings.json"}
+    if [[ ! -e "$settings" && ! -L "$settings" ]]; then
+      run install -Dm600 ${pkgs.writeText "vicinae-user-settings.json" (builtins.toJSON {
+        imports = [ "defaults.json" ];
+      })} "$settings"
+    fi
+  '';
   xdg.dataFile."vicinae/themes/base16-tomorrow.toml".source =
     ../../../home/vicinae/themes/base16-tomorrow.toml;
 
