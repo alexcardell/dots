@@ -31,6 +31,8 @@ EOF
   if [[ -n "${DISPLAY:-}" ]]; then
     systemctl --user try-restart xsettingsd.service || true
   fi
+
+  sync_tmux_palette "$1"
 }
 
 current_mode() {
@@ -39,6 +41,22 @@ current_mode() {
     "'prefer-light'") printf 'light\n' ;;
     *) printf 'unknown\n' ;;
   esac
+}
+
+sync_tmux_palette() {
+  local palette=$tmux_dark_palette
+  local -a tmux_command=(tmux)
+
+  if [[ "$1" == light ]]; then
+    palette=$tmux_light_palette
+  fi
+  if [[ -n "${2:-}" ]]; then
+    tmux_command+=(-S "$2")
+  fi
+
+  if "${tmux_command[@]}" show-options -s >/dev/null 2>&1; then
+    "${tmux_command[@]}" source-file "$palette"
+  fi
 }
 
 watch_polybar() {
@@ -71,8 +89,11 @@ case "${1:-toggle}" in
   watch-polybar)
     watch_polybar
     ;;
+  sync-tmux)
+    sync_tmux_palette "$(current_mode)" "${2:-}"
+    ;;
   *)
-    printf 'Usage: theme-mode [light|dark|toggle|status|current|watch-polybar]\n' >&2
+    printf 'Usage: theme-mode [light|dark|toggle|status|current|watch-polybar|sync-tmux]\n' >&2
     exit 1
     ;;
 esac

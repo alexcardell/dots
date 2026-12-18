@@ -10,13 +10,33 @@ let
     i3Support = true;
     pulseSupport = true;
   };
+  tmuxPalette =
+    mode:
+    let
+      lines = lib.splitString "\n" (builtins.readFile (../../../home/kitty + "/${mode}-theme.auto.conf"));
+      colourSetting =
+        line:
+        let
+          colour = builtins.match "color([0-9]+)[[:space:]]+(#[0-9a-fA-F]{6})[[:space:]]*" line;
+        in
+        lib.optionalString (colour != null) (
+          "set -g pane-colours[${builtins.elemAt colour 0}] '${builtins.elemAt colour 1}'\n"
+        );
+    in
+    pkgs.writeText "tmux-${mode}-palette.conf" (
+      "set -gu pane-colours\n" + lib.concatMapStrings colourSetting lines
+    );
   themeMode = pkgs.writeShellApplication {
     name = "theme-mode";
     runtimeInputs = [
       pkgs.dconf
       pkgs.systemd
+      config.programs.tmux.package
     ];
-    text = builtins.readFile ./scripts/theme-mode.sh;
+    text = ''
+      tmux_light_palette=${tmuxPalette "light"}
+      tmux_dark_palette=${tmuxPalette "dark"}
+    '' + builtins.readFile ./scripts/theme-mode.sh;
   };
   startXsettingsd = pkgs.writeShellScript "start-xsettingsd" ''
     config="${pkgs.writeText "dark-xsettingsd.conf" ''
@@ -61,6 +81,9 @@ in
       '';
     }
   ];
+  programs.tmux.extraConfig = lib.mkAfter ''
+    run-shell -b '${lib.getExe themeMode} sync-tmux "#{socket_path}"'
+  '';
 
   home.packages = with pkgs; [
     anki
