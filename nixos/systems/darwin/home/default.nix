@@ -1,10 +1,26 @@
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  tmuxPalette = import ../../../home/tmux/kitty-palette.nix { inherit lib pkgs; };
+  lightPalette = tmuxPalette "light";
+  darkPalette = tmuxPalette "dark";
+in
 {
   home.packages = with pkgs; [
     llm-agents.copilot-cli
     sketchybar
     sketchybar-app-font
   ];
+
+  programs.tmux.extraConfig = lib.mkAfter ''
+    source-file -F '#{?#{==:#{client_theme},light},${lightPalette},${darkPalette}}'
+    set-hook -g client-light-theme { source-file "${lightPalette}" }
+    set-hook -g client-dark-theme { source-file "${darkPalette}" }
+  '';
 
   launchd.agents.lspmux = {
     enable = true;

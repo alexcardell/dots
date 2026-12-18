@@ -10,22 +10,7 @@ let
     i3Support = true;
     pulseSupport = true;
   };
-  tmuxPalette =
-    mode:
-    let
-      lines = lib.splitString "\n" (builtins.readFile (../../../home/kitty + "/${mode}-theme.auto.conf"));
-      colourSetting =
-        line:
-        let
-          colour = builtins.match "color([0-9]+)[[:space:]]+(#[0-9a-fA-F]{6})[[:space:]]*" line;
-        in
-        lib.optionalString (colour != null) (
-          "set -g pane-colours[${builtins.elemAt colour 0}] '${builtins.elemAt colour 1}'\n"
-        );
-    in
-    pkgs.writeText "tmux-${mode}-palette.conf" (
-      "set -gu pane-colours\n" + lib.concatMapStrings colourSetting lines
-    );
+  tmuxPalette = import ../../../home/tmux/kitty-palette.nix { inherit lib pkgs; };
   themeMode = pkgs.writeShellApplication {
     name = "theme-mode";
     runtimeInputs = [
